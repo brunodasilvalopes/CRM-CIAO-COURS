@@ -1,13 +1,12 @@
 /**
  * `pnpm eval <revenue|ops|analyste>` : rejoue les 10 cas de l'agent avec le VRAI modèle.
- * revenue/ops : base en mémoire (aucune écriture ClickHouse, aucun email).
- * analyste : lectures sur la vraie base en lecture seule (utilisateur analyste, démo seedée), écritures en mémoire.
+ * revenue/ops : base en mémoire (aucune écriture en base, aucun email).
+ * analyste : lectures sur la vraie base en lecture seule (rôle analyste, démo seedée), écritures en mémoire.
  * Code 0 si ≥ 9/10, 1 sinon, 2 si une clé ou la base manque.
  */
 import { existsSync } from "node:fs";
-import { getReadonlyClient } from "@/lib/clickhouse";
+import { getReadonlyClient } from "@/lib/db";
 import { getLlm } from "@/lib/agents/llm";
-import { flushLangfuse, initLangfuse } from "@/lib/langfuse";
 import { runAnalysteEval } from "./analyste";
 import { runEval } from "./cases";
 
@@ -29,15 +28,13 @@ async function main(): Promise<number> {
   if (agent === "analyste") {
     readonly = getReadonlyClient();
     if (!readonly) {
-      console.error("Base en lecture seule absente : renseignez CLICKHOUSE_URL et CLICKHOUSE_READONLY_PASSWORD (puis pnpm db:migrate && pnpm db:seed).");
+      console.error("Base en lecture seule absente : renseignez DATABASE_READONLY_URL (puis pnpm db:migrate && pnpm db:seed).");
       return 2;
     }
   }
-  await initLangfuse();
   const { results, score, total } = readonly ? await runAnalysteEval(llm, readonly) : await runEval(agent as "revenue" | "ops", llm);
   for (const r of results) console.log(`${r.ok ? "✓" : "✗"} ${r.id} — ${r.titre}${r.ok ? "" : `\n    ${r.raisons.join("\n    ")}`}`);
   console.log(`\nAgent ${agent} : ${score}/${total} (seuil ${SEUIL}/10)`);
-  await flushLangfuse();
   await readonly?.close();
   return score >= SEUIL ? 0 : 1;
 }

@@ -1,21 +1,22 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { parseDdlTables } from "@/clickhouse/ddl";
+import { parseDdlTables } from "@/db/ddl";
 import {
   TABLES,
-  assertFinal,
   getClient,
+  getReadonlyClient,
   insertEvent,
   insertVersion,
-  selectFinal,
+  physicalTable,
   softDelete,
+  toPositional,
   updateVersion,
   type TableName,
-} from "@/lib/clickhouse";
+} from "@/lib/db";
 import { FakeClient } from "./helpers/fake-client";
 
-const schema = readFileSync(path.join(__dirname, "..", "clickhouse", "schema.sql"), "utf8");
+const schema = readFileSync(path.join(__dirname, "..", "db", "schema.sql"), "utf8");
 const ddl = parseDdlTables(schema);
 
 const ID = "0b6f1f3e-3c7a-5d4e-9a51-1f2e3d4c5b6a";
@@ -113,7 +114,7 @@ describe("updateVersion réécrit la ligne complète", () => {
     client.onQuery = () => [current];
     await updateVersion(client, "comptes", ID, { statut: "qualifie" });
 
-    expect(client.queries[0].query).toMatch(/FROM ciao_pro\.comptes FINAL WHERE id = \{key:UUID\} AND is_deleted = 0/);
+    expect(client.queries[0].query).toMatch(/FROM ciao_pro\.comptes WHERE id = \{key\} LIMIT 1/);
     expect(client.queries[0].params).toEqual({ key: ID });
     const written = client.inserts[0].values[0];
     expect(Object.keys(written).sort()).toEqual([...ddl.comptes].sort());
@@ -130,7 +131,7 @@ describe("updateVersion réécrit la ligne complète", () => {
     const client = new FakeClient();
     client.onQuery = () => [{ ...businessRow("parametres", { cle: "prix_pro_ht", valeur: "1.00" }), version: "1" }];
     await updateVersion(client, "parametres", "prix_pro_ht", { valeur: "1.10" });
-    expect(client.queries[0].query).toMatch(/WHERE cle = \{key:String\}/);
+    expect(client.queries[0].query).toMatch(/WHERE cle = \{key\}/);
     const w = client.inserts[0].values[0];
     expect(w.valeur).toBe("1.10");
     expect(w.cle).toBe("prix_pro_ht");
@@ -174,32 +175,27 @@ describe("softDelete", () => {
   });
 });
 
-describe("selectFinal", () => {
-  it("refuse une table versionnée sans FINAL", () => {
-    expect(() => assertFinal("SELECT * FROM ciao_pro.comptes WHERE id = 1")).toThrow(/FINAL/);
-    expect(() => assertFinal("SELECT * FROM comptes")).toThrow(/FINAL/);
-    expect(() => assertFinal("SELECT * FROM v_comptes c JOIN ciao_pro.commandes AS k ON k.compte_id = c.id")).toThrow(/commandes/);
+describe("tables physiques et paramètres", () => {
+  it("une entité versionnée s'écrit dans <table>_versions, un événement dans sa table", () => {
+    expect(physicalTable("ciao_pro.comptes")).toBe("ciao_pro.comptes_versions");
+    expect(physicalTable("parametres")).toBe("ciao_pro.parametres_versions");
+    expect(physicalTable("ciao_pro.releves")).toBe("ciao_pro.releves");
+    expect(() => physicalTable("ciao_pro.inconnue")).toThrow(/inconnue/);
   });
 
-  it("accepte FINAL (avec ou sans alias), les vues et les tables d'événements", () => {
-    expect(() => assertFinal("SELECT * FROM ciao_pro.comptes FINAL WHERE id = 1")).not.toThrow();
-    expect(() => assertFinal("SELECT * FROM ciao_pro.commandes AS k FINAL")).not.toThrow();
-    expect(() => assertFinal("select * from ciao_pro.v_comptes")).not.toThrow();
-    expect(() => assertFinal("SELECT * FROM ciao_pro.releves")).not.toThrow();
-  });
-
-  it("n'appelle pas la base si la requête est refusée", async () => {
-    const client = new FakeClient();
-    await expect(selectFinal(client, "SELECT * FROM ciao_pro.parametres", {})).rejects.toThrow();
-    expect(client.queries).toHaveLength(0);
-    await selectFinal(client, "SELECT * FROM ciao_pro.parametres FINAL", {});
-    expect(client.queries).toHaveLength(1);
+  it("{nom} et {nom:type} deviennent $n (un nom répété garde le même $n)", () => {
+    expect(toPositional("SELECT * FROM t WHERE a = {a} AND b = ANY({ids:uuid[]}) OR c = {a}", { a: 1, ids: ["x"] })).toEqual({
+      text: "SELECT * FROM t WHERE a = $1 AND b = ANY($2::uuid[]) OR c = $1",
+      values: [1, ["x"]],
+    });
+    expect(() => toPositional("SELECT {absent}", {})).toThrow(/absent/);
   });
 });
 
 describe("getClient", () => {
-  it("renvoie null sans CLICKHOUSE_URL", () => {
+  it("renvoie null sans DATABASE_URL / DATABASE_READONLY_URL", () => {
     expect(getClient({})).toBeNull();
-    expect(getClient({ CLICKHOUSE_URL: "" })).toBeNull();
+    expect(getClient({ DATABASE_URL: "" })).toBeNull();
+    expect(getReadonlyClient({ DATABASE_URL: "postgres://x" })).toBeNull();
   });
 });

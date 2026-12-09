@@ -1,4 +1,4 @@
-/** Valeurs admises (commentaires du DDL clickhouse/schema.sql) et leurs libellés français. */
+/** Valeurs admises (commentaires du DDL db/schema.sql) et leurs libellés français. */
 export const SEGMENTS = {
   salle_independante: "Salle indépendante",
   crossfit: "CrossFit",

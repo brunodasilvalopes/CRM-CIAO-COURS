@@ -1,8 +1,8 @@
 /**
  * Dates calendaires en Europe/Paris.
  *
- * Les jours se comptent comme `dateDiff('day', a, b)` de ClickHouse sur des colonnes
- * DateTime64(3, 'Europe/Paris') (vue v_rythme) : nombre de changements de date à Paris entre a et b,
+ * Les jours se comptent comme dans la vue v_rythme : `(b AT TIME ZONE 'Europe/Paris')::date -
+ * (a AT TIME ZONE 'Europe/Paris')::date`, soit le nombre de changements de date à Paris entre a et b,
  * pas des tranches de 24 h. Ex. : 23 h → 1 h le lendemain = 1 jour ; 1 h → 23 h le même jour = 0 jour.
  */
 const TZ = "Europe/Paris";
@@ -67,7 +67,7 @@ function parseParisLocal(s: string): Date | null {
 
 /**
  * Lit une date venant de la base, d'un formulaire ou du code : Date, epoch ms (nombre ou texte), ISO avec fuseau,
- * ou texte ClickHouse sans fuseau (« 2026-12-09 11:00:00.000 », heure de Paris). null si vide ou illisible.
+ * ou texte sans fuseau (« 2026-12-09 11:00:00.000 », heure de Paris). null si vide ou illisible.
  */
 export function toDate(v: unknown): Date | null {
   if (v === null || v === undefined) return null;

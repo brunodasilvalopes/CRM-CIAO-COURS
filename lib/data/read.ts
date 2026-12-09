@@ -2,7 +2,7 @@
  * Lectures des écrans CRM. Les valeurs métier (score, exclusion, jours de stock, relance, quantité) sont
  * recalculées en code par lib/rules à chaque lecture : la base ne stocke que des faits.
  */
-import type { DbClient, Row } from "../clickhouse";
+import type { DbClient, Row } from "../db";
 import { getParams, type Params } from "../params";
 import { run } from "../queries";
 import { toDate } from "../rules/dates";

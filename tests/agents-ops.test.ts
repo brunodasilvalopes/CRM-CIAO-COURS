@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { insertEvent, insertVersion, updateVersion, type DbClient } from "@/lib/clickhouse";
+import { insertEvent, insertVersion, updateVersion, type DbClient } from "@/lib/db";
 import { checkOpsMessage, runOps, type OpsContext } from "@/lib/agents/ops";
 import { buildRelances, toListItem } from "@/lib/data/read";
 import { compact, mapCommande, mapReleve } from "@/lib/data/rows";

@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { insertEvent, insertVersion, updateVersion, type DbClient, type Row } from "../clickhouse";
+import { insertEvent, insertVersion, updateVersion, type DbClient, type Row } from "../db";
 import { ACTIVITE_TYPES, CONTACT_ROLES, GOUTS, OFFRES, POINTS_DE_VENTE, SEGMENTS, SOURCES, keysOf } from "../domain";
 import { PARAM_DEFAULTS, type ParamKey } from "../params-defaults";
 import { clearParamsCache, getParams, parseValue } from "../params";
@@ -27,7 +27,7 @@ export type WriteResult =
   | { ok: true; message: string; id?: string }
   | { ok: false; status: 400 | 401 | 403 | 404 | 409 | 503; error: string };
 
-export const DB_MISSING = "Base non configurée : renseignez CLICKHOUSE_URL puis lancez pnpm db:migrate.";
+export const DB_MISSING = "Base non configurée : renseignez DATABASE_URL puis lancez pnpm db:migrate.";
 
 type Ctx = { client: DbClient; role: Role; email: string; now: Date };
 

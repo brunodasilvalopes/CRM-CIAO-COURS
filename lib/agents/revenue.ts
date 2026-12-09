@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { insertVersion, updateVersion, type DbClient, type Row } from "../clickhouse";
+import { insertVersion, updateVersion, type DbClient, type Row } from "../db";
 import { DB_MISSING, type WriteResult } from "../data/comptes";
 import { mapCommande, mapCompte, mapContact, scoreInput, str, type CompteRow, type ContactRow } from "../data/rows";
 import { CONTACT_ROLES, POINTS_DE_VENTE, SEGMENTS } from "../domain";

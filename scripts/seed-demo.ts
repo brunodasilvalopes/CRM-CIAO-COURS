@@ -4,7 +4,7 @@
  * modifications faites dans l'app sur les comptes de démo ne sont pas écrasées).
  * Logique pure dans buildDemoData(today) ; dates relatives au jour du seed.
  */
-import { getClient, insertEvent, insertVersion, selectFinal, type DbClient, type Row, type TableName } from "../lib/clickhouse";
+import { getClient, insertEvent, insertVersion, select, type DbClient, type Row, type TableName } from "../lib/db";
 import { MISSING_URL, consoleIo, isMain, runMain, type Env, type Io } from "../lib/cli";
 import { uuidv5 } from "../lib/uuid";
 
@@ -284,22 +284,22 @@ export async function seedDemo(client: DbClient, today: Date): Promise<{ inserte
   for (const table of ORDER) {
     const rows = data[table as keyof DemoData] as Row[];
     const ids = rows.map((r) => r.id as string);
-    const final = table === "releves" || table === "activites" ? "" : " FINAL";
+    const isEvent = table === "releves" || table === "activites";
     const existing = new Set(
-      (await selectFinal<{ id: string }>(client, `SELECT toString(id) AS id FROM ciao_pro.${table}${final} WHERE id IN {ids:Array(UUID)}`, { ids })).map(
+      (await select<{ id: string }>(client, `SELECT id::text AS id FROM ciao_pro.${table} WHERE id = ANY({ids:uuid[]})`, { ids })).map(
         (r) => r.id,
       ),
     );
     const missing = rows.filter((r) => !existing.has(r.id as string));
-    if (final) await insertVersion(client, table, missing);
-    else await insertEvent(client, table, missing);
+    if (isEvent) await insertEvent(client, table, missing);
+    else await insertVersion(client, table, missing);
     inserted[table] = missing.length;
   }
   return { inserted };
 }
 
 export async function runSeed(env: Env, io: Io = consoleIo, client?: DbClient): Promise<number> {
-  if (!client && !env.CLICKHOUSE_URL) {
+  if (!client && !env.DATABASE_URL) {
     io.error(MISSING_URL);
     return 1;
   }

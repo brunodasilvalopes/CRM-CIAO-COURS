@@ -1,14 +1,19 @@
 /**
  * Outils de l'agent analyste : describe_schema() et run_readonly_sql(sql).
- * La garde SQL est en CODE (règle 1) et s'ajoute aux droits de l'utilisateur ClickHouse `analyste` (lecture seule) :
- * une seule instruction, SELECT ou WITH, aucun mot-clé d'écriture/DDL, objets en liste blanche, FINAL sur les tables
- * versionnées, LIMIT 200 ajouté s'il manque au niveau principal, délai de 10 s, 200 lignes au plus.
+ * La garde SQL est en CODE (règle 1) et s'ajoute aux droits du rôle Postgres `analyste` (transactions en lecture
+ * seule, statement_timeout 10 s, SELECT sur la seule liste blanche) : une seule instruction, SELECT ou WITH, aucun
+ * mot-clé d'écriture/DDL, objets en liste blanche, aucun schéma système ni fonction d'accès au serveur, LIMIT 200
+ * ajouté s'il manque au niveau principal, délai de 10 s, 200 lignes au plus.
  */
-import { TABLES, type DbClient } from "../clickhouse";
+import { TABLES, type DbClient } from "../db";
 import { SEGMENTS } from "../domain";
 
-/** Tous les objets de la base ciao_pro (tables du DDL + vues) : un nom de CTE ne peut pas les masquer. */
-const DB_OBJECTS = new Set<string>([...Object.keys(TABLES), "v_comptes", "v_rythme", "v_relances", "v_kpi_semaine"]);
+/** Tous les objets du schéma ciao_pro (vues d'entités, tables *_versions, vues métier) : un nom de CTE ne peut pas les masquer. */
+const DB_OBJECTS = new Set<string>([
+  ...Object.keys(TABLES),
+  ...Object.keys(TABLES).map((t) => `${t}_versions`),
+  "v_comptes", "v_rythme", "v_relances", "v_kpi_semaine",
+]);
 
 export const ALLOWED_OBJECTS = [
   "v_comptes",
@@ -26,28 +31,34 @@ export const ALLOWED_OBJECTS = [
 export const SQL_ROW_LIMIT = 200;
 export const SQL_TIMEOUT_MS = 10_000;
 
-/** Tables ReplacingMergeTree de la liste blanche : lues directement, elles exigent FINAL. */
-const VERSIONED = new Set(["commandes", "agent_actions", "parametres", "leads_entrants"]);
-
 const FORBIDDEN = new Set([
-  "insert", "update", "delete", "alter", "drop", "create", "truncate", "rename", "attach", "detach", "optimize",
-  "grant", "revoke", "system", "kill", "set", "settings", "into", "outfile", "format", "exchange", "move", "undrop",
-  "backup", "restore",
+  "insert", "update", "delete", "alter", "drop", "create", "truncate", "rename", "grant", "revoke", "set", "reset",
+  "into", "copy", "do", "call", "execute", "prepare", "deallocate", "lock", "vacuum", "analyze", "cluster", "reindex",
+  "refresh", "listen", "notify", "unlisten", "discard", "comment", "security", "load", "import", "merge", "begin",
+  "commit", "rollback", "savepoint", "table", "system", "settings", "format", "outfile",
 ]);
 
-/** Identifiants refusés partout dans la requête (tables hors liste blanche, bases système, fonctions-tables). */
+/**
+ * Identifiants refusés partout dans la requête : entités hors liste blanche, tables *_versions, schémas système ou
+ * Supabase, fonctions qui lisent le serveur ou exécutent du SQL passé en texte. Tout identifiant `pg_…` est refusé.
+ */
 const DENIED_IDENTIFIERS = new Set([
-  "contacts", "comptes", "information_schema", "system", "default",
-  "url", "file", "remote", "remotesecure", "cluster", "clusterallreplicas", "s3", "s3cluster", "hdfs", "mysql",
-  "postgresql", "mongodb", "jdbc", "odbc", "sqlite", "redis", "azureblobstorage", "gcs", "input", "executable",
-  "dictionary", "dictget", "merge", "loop", "numbers", "generaterandom", "view", "viewifpermitted",
+  "contacts", "comptes", "information_schema", "public", "auth", "storage", "extensions", "vault", "realtime",
+  "graphql", "graphql_public", "net", "supabase_functions", "supabase_migrations", "cron", "pgsodium", "pgbouncer",
+  "dblink", "lo_import", "lo_export", "lo_get", "lo_open", "lo_from_bytea", "query_to_xml", "query_to_xmlschema",
+  "query_to_xml_and_xmlschema", "table_to_xml", "table_to_xmlschema", "table_to_xml_and_xmlschema", "cursor_to_xml",
+  "schema_to_xml", "database_to_xml", "current_setting", "set_config", "inet_server_addr", "inet_server_port",
 ]);
+
+function deniedIdentifier(w: string): boolean {
+  return DENIED_IDENTIFIERS.has(w) || w.startsWith("pg_") || w.startsWith("dblink") || w.endsWith("_versions");
+}
 
 /** Mots qui terminent une référence de table (après le nom, un mot hors de cette liste est un alias). */
 const CLAUSE = new Set([
   "where", "group", "order", "limit", "having", "join", "left", "right", "inner", "full", "cross", "any", "all", "array",
   "union", "on", "using", "prewhere", "sample", "final", "global", "asof", "semi", "anti", "outer", "intersect",
-  "except", "window", "qualify", "offset", "paste", "natural",
+  "except", "window", "qualify", "offset", "paste", "natural", "tablesample", "fetch", "for",
 ]);
 
 type Tok = { kind: "word" | "qword" | "string" | "number" | "punct"; text: string; start: number; end: number };
@@ -57,12 +68,19 @@ function tokenize(sql: string): { ok: true; toks: Tok[] } | { ok: false; raison:
   let i = 0;
   while (i < sql.length) {
     const c = sql[i];
-    // ClickHouse lit ‘…’ comme une chaîne et “…” comme un identifiant ; d'autres caractères Unicode (espaces
-    // insécables, que \s de JS prend pour des blancs…) n'ont pas forcément la même lecture ici et dans la base :
-    // hors chaîne, ASCII seulement. Ce contrôle passe avant celui des blancs.
+    // Des caractères Unicode (guillemets typographiques, espaces insécables que \s de JS prend pour des blancs…)
+    // n'ont pas forcément la même lecture ici et dans la base : hors chaîne, ASCII seulement. Ce contrôle passe
+    // avant celui des blancs.
     if (c.charCodeAt(0) > 0x7f) {
-      return { ok: false, raison: "Caractère non ASCII interdit hors d'une chaîne : utilise ' pour les chaînes et ` pour les identifiants." };
+      return { ok: false, raison: "Caractère non ASCII interdit hors d'une chaîne : utilise ' pour les chaînes et \" pour les identifiants." };
     }
+    // Barre oblique inverse : échappement dans E'…' et U&'…' mais pas dans '…' ; refusée pour que la lecture des
+    // chaînes soit la même ici et dans Postgres. U&"…" (identifiant écrit en codes Unicode) : refusé aussi.
+    if (c === "\\") return { ok: false, raison: "Caractère \\ interdit (chaînes d'échappement E'…' ou U&'…' non permises)." };
+    if (c === "&" && (sql[i + 1] === "'" || sql[i + 1] === '"')) {
+      return { ok: false, raison: "Chaînes et identifiants Unicode U&'…' interdits." };
+    }
+    if (c === "`") return { ok: false, raison: "Caractère ` interdit : utilise \" pour les identifiants." };
     if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f" || c === "\v") {
       i++;
       continue;
@@ -70,16 +88,15 @@ function tokenize(sql: string): { ok: true; toks: Tok[] } | { ok: false; raison:
     if ((c === "-" && sql[i + 1] === "-") || (c === "/" && sql[i + 1] === "*") || c === "#") {
       return { ok: false, raison: "Commentaires interdits : retire-les de la requête." };
     }
-    // ClickHouse lit « $tag$…$tag$ » comme une chaîne (heredoc) et accepte $ dans les identifiants :
+    // Postgres lit « $tag$…$tag$ » comme une chaîne et accepte $ dans les identifiants ($1 = paramètre) :
     // on refuse tout $ hors chaîne plutôt que de risquer une lecture différente de celle de la base.
-    if (c === "$") return { ok: false, raison: "Caractère $ interdit hors d'une chaîne entre apostrophes (heredoc non permis)." };
-    if (c === "'" || c === "`" || c === '"') {
+    if (c === "$") return { ok: false, raison: "Caractère $ interdit hors d'une chaîne entre apostrophes (chaînes $…$ non permises)." };
+    if (c === "'" || c === '"') {
+      // '' (ou "") à l'intérieur = caractère doublé : lu ici comme deux jetons accolés, mêmes bornes que Postgres.
       let j = i + 1;
-      while (j < sql.length && sql[j] !== c) {
-        if (sql[j] === "\\") j++;
-        j++;
-      }
+      while (j < sql.length && sql[j] !== c) j++;
       if (j >= sql.length) return { ok: false, raison: "Chaîne ou identifiant non fermé." };
+      if (sql.slice(i + 1, j).includes("\\")) return { ok: false, raison: "Caractère \\ interdit (chaînes d'échappement E'…' ou U&'…' non permises)." };
       toks.push({ kind: c === "'" ? "string" : "qword", text: sql.slice(i + 1, j), start: i, end: j + 1 });
       i = j + 1;
       continue;
@@ -201,19 +218,7 @@ export function guardSql(input: string): SqlGuard {
     if (toks[j]?.kind === "punct" && toks[j].text === "(") return `Fonction de table interdite : ${name}().`;
     if (!(ALLOWED_OBJECTS as readonly string[]).includes(name)) return `Objet non autorisé : ${name}. Objets permis : ${LISTE}.`;
     tables.add(name);
-    // alias et FINAL, dans l'ordre permis par ClickHouse (alias puis FINAL, ou FINAL seul)
-    let final = false;
-    if (isWord(toks[j], "final")) {
-      final = true;
-      j++;
-    }
-    if (isWord(toks[j], "as")) j += isName(toks[j + 1]) ? 2 : 1;
-    else if (isName(toks[j]) && !CLAUSE.has(toks[j].text.toLowerCase())) j++;
-    if (isWord(toks[j], "final")) {
-      final = true;
-      j++;
-    }
-    if (VERSIONED.has(name) && !final) return `Table versionnée ${name} : lis-la avec FINAL (et filtre is_deleted = 0).`;
+    j = readAlias(j);
     if (toks[j]?.kind === "punct" && toks[j].text === ",") return readRef(j + 1);
     return j;
   };
@@ -225,19 +230,14 @@ export function guardSql(input: string): SqlGuard {
     if (isWord(w, "from") || isWord(w, "join")) {
       const r = readRef(i + 1);
       if (typeof r === "string") return { ok: false, raison: r };
-    } else if (isWord(w, "in") && isName(toks[i + 1]) && !(toks[i + 2]?.kind === "punct" && toks[i + 2].text === "(")) {
-      // « x IN table » : ClickHouse lit la table de droite.
-      const r = readRef(i + 1);
-      if (typeof r === "string") return { ok: false, raison: r };
     }
   }
 
   // Toute virgule du niveau FROM (même cadre de parenthèses, entre FROM et la clause suivante) introduit une
-  // référence de table pour ClickHouse (« JOIN t ON cond, autre », « SAMPLE 1, autre ») : on la lit aussi.
-  // Seule exception : la liste de colonnes d'un ARRAY JOIN.
+  // référence de table (« JOIN t ON cond, autre ») : on la lit aussi.
   const FROM_END = new Set([
     "where", "prewhere", "group", "order", "limit", "having", "union", "intersect", "except", "window", "qualify",
-    "select", "interpolate",
+    "select", "interpolate", "offset", "fetch", "for",
   ]);
   for (let i = 0; i < toks.length; i++) {
     if (!isWord(toks[i], "from") || inFunctionCall(i)) continue;
@@ -260,13 +260,12 @@ export function guardSql(input: string): SqlGuard {
   }
 
   // LIMIT principal : un LIMIT au niveau 0 qui n'est pas un « LIMIT n [, m | OFFSET m] BY … ».
-  // Ceinture : quel que soit l'endroit (alias, IN, fonction…), aucun identifiant ne peut nommer un objet
-  // hors liste blanche, une base système ou une fonction-table d'accès externe. Les droits ClickHouse
-  // de l'utilisateur analyste restent la vraie barrière ; ceci ferme les contournements de l'analyse.
+  // Ceinture : quel que soit l'endroit (alias, fonction…), aucun identifiant ne peut nommer un objet hors liste
+  // blanche, un schéma système ou une fonction d'accès au serveur. Les droits du rôle Postgres analyste restent
+  // la vraie barrière ; ceci ferme les contournements de l'analyse.
   for (const t of toks) {
     if (t.kind !== "word" && t.kind !== "qword") continue;
-    const w = t.text.toLowerCase();
-    if (DENIED_IDENTIFIERS.has(w)) return { ok: false, raison: `Objet non autorisé : ${t.text}.` };
+    if (deniedIdentifier(t.text.toLowerCase())) return { ok: false, raison: `Objet non autorisé : ${t.text}.` };
   }
 
   // Avec UNION/INTERSECT/EXCEPT au niveau 0, un LIMIT final ne borne que le dernier SELECT : on enveloppe.
@@ -276,6 +275,7 @@ export function guardSql(input: string): SqlGuard {
     if (frameOf[i] !== -1) continue;
     const x = toks[i];
     if (isWord(x, "union") || isWord(x, "intersect") || isWord(x, "except")) setOp = true;
+    if (isWord(x, "fetch")) topLimit = true; // FETCH FIRST n ROWS ONLY
     if (!isWord(x, "limit")) continue;
     let k = i + 1;
     while (k < toks.length && (toks[k].kind === "number" || isPunct(toks[k], ",") || isWord(toks[k], "offset"))) k++;
@@ -283,7 +283,7 @@ export function guardSql(input: string): SqlGuard {
   }
   const body = raw.slice(0, toks[toks.length - 1].end);
   const sql = setOp
-    ? `SELECT * FROM (${body}) LIMIT ${SQL_ROW_LIMIT}`
+    ? `SELECT * FROM (${body}) AS q LIMIT ${SQL_ROW_LIMIT}`
     : topLimit
       ? body
       : `${body} LIMIT ${SQL_ROW_LIMIT}`;
@@ -301,10 +301,10 @@ const c = (nom: string, description = "") => ({ nom, description });
 const SCHEMA: SchemaObject[] = [
   {
     nom: "v_comptes",
-    description: "Dernier état de chaque compte (vue, déjà FINAL), avec score et classe A/B/C.",
+    description: "Dernier état de chaque compte (vue), avec score et classe A/B/C.",
     colonnes: [
       c("id"), c("nom"), c("segment", Object.keys(SEGMENTS).join(" | ")), c("ville"), c("zone"),
-      c("adherents_estimes"), c("point_de_vente"), c("exclusivite"), c("mineurs"),
+      c("adherents_estimes", "taille du lieu : nombre estimé d'adhérents ou de clients par semaine (aucune donnée sur les adhérents eux-mêmes : ni âge, ni profil)"), c("point_de_vente"), c("exclusivite"), c("mineurs"),
       c("statut", "nouveau | qualifie | offre_envoyee | premiere_commande | recommande | a_risque | perdu"),
       c("raison_perte"), c("exclusion"), c("responsable", "email du commercial"), c("source"), c("created_at"),
       c("score", "0-100"), c("classe", "A | B | C"),
@@ -315,7 +315,7 @@ const SCHEMA: SchemaObject[] = [
     description: "Rythme de vente par compte client : dernier relevé, jours de stock, date de relance (vue).",
     colonnes: [
       c("compte_id"), c("dernier_releve_at"), c("stock_restant", "canettes"), c("gout_top"), c("jours_entre"),
-      c("canettes_par_jour"), c("jours_de_stock"), c("date_relance"),
+      c("canettes_par_jour"), c("jours_de_stock"), c("date_relance", "date"),
     ],
   },
   {
@@ -333,40 +333,40 @@ const SCHEMA: SchemaObject[] = [
   },
   {
     nom: "commandes",
-    description: "Commandes (table versionnée : FROM commandes FINAL WHERE is_deleted = 0).",
-    colonnes: [c("id"), c("compte_id"), c("commande_at"), c("cartons"), c("canettes"), c("montant_ht", "€ HT"), c("offre"), c("livree_at"), c("is_deleted")],
+    description: "Commandes (état courant de chaque commande).",
+    colonnes: [c("id"), c("compte_id"), c("commande_at"), c("cartons"), c("canettes"), c("montant_ht", "€ HT"), c("offre"), c("livree_at")],
   },
   {
     nom: "releves",
-    description: "Relevés de stock en salle (événements, pas de FINAL).",
+    description: "Relevés de stock en salle (événements).",
     colonnes: [c("id"), c("compte_id"), c("releve_at"), c("canettes_vendues", "depuis le relevé précédent"), c("stock_restant"), c("gout_top")],
   },
   {
     nom: "activites",
-    description: "Appels, emails, visites, notes (événements, pas de FINAL).",
+    description: "Appels, emails, visites, notes (événements).",
     colonnes: [c("id"), c("compte_id"), c("at"), c("type", "appel | email | visite | note | changement_statut"), c("resultat"), c("prochaine_action"), c("prochaine_at")],
   },
   {
     nom: "agent_actions",
-    description: "Actions et runs des agents (table versionnée : FINAL, is_deleted = 0). Coûts IA en USD.",
+    description: "Actions et runs des agents (état courant). Coûts IA en USD.",
     colonnes: [
       c("id"), c("agent", "revenue | ops | analyste"), c("trace_id"), c("compte_id"), c("lead_id"),
       c("type", "email_reponse | email_relance | appel_suivi | alerte | reponse_analyste"),
       c("statut", "proposee | validee | rejetee | envoyee | erreur"), c("created_at"), c("decided_at"), c("modele"),
-      c("tokens_in"), c("tokens_out"), c("cout_usd"), c("is_deleted"),
+      c("tokens_in"), c("tokens_out"), c("cout_usd"),
     ],
   },
   {
     nom: "parametres",
-    description: "Paramètres métier (table versionnée : FINAL). hypothese = 1 → valeur à signaler comme hypothèse.",
+    description: "Paramètres métier (valeur courante). hypothese = true → valeur à signaler comme hypothèse.",
     colonnes: [c("cle"), c("valeur", "texte ou JSON"), c("hypothese"), c("updated_at")],
   },
   {
     nom: "leads_entrants",
-    description: "Leads entrants (table versionnée : FINAL, is_deleted = 0). Sans email ni contenu (non accessibles).",
+    description: "Leads entrants (état courant). Sans email, nom ni contenu (colonnes non accessibles : ne fais pas SELECT *).",
     colonnes: [
       c("id"), c("recu_at"), c("canal"), c("categorie", "salle | distributeur_auto | autre_pro | particulier | spam"),
-      c("compte_id"), c("responsable"), c("premiere_reponse_at"), c("is_deleted"),
+      c("compte_id"), c("responsable"), c("premiere_reponse_at"),
     ],
   },
 ];
@@ -400,7 +400,7 @@ export async function runReadonlySql(client: DbClient, sql: string, opts: { time
     return { ok: true, sql: g.sql, colonnes, lignes: kept.map((r) => colonnes.map((k) => r[k] ?? null)), tronque: rows.length > SQL_ROW_LIMIT };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return { ok: false, sql: g.sql, raison: /délai/.test(msg) ? `Requête interrompue : ${msg}.` : `Erreur ClickHouse : ${msg.slice(0, 300)}` };
+    return { ok: false, sql: g.sql, raison: /délai/.test(msg) ? `Requête interrompue : ${msg}.` : `Erreur SQL : ${msg.slice(0, 300)}` };
   } finally {
     if (timer) clearTimeout(timer);
   }

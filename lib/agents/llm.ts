@@ -1,10 +1,10 @@
 /**
- * Appel LLM injectable. En production : Vercel AI SDK (ai 7) + @ai-sdk/anthropic, sortie structurée Zod,
- * un span Langfuse par appel. En test : une fonction simulée de même signature (qui compte ses appels).
+ * Appel LLM injectable. En production : Vercel AI SDK (ai 7) + @ai-sdk/openai ou @ai-sdk/anthropic, sortie
+ * structurée Zod ; chaque appel reçoit un identifiant (trace_id) écrit dans agent_actions avec tokens et coût. En test : une fonction simulée de même signature (qui compte ses appels).
  * Sans ANTHROPIC_API_KEY : getLlm() renvoie null → l'agent crée une action `alerte` « IA non configurée ».
  */
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { withGeneration } from "../langfuse";
 import { costUsd, estimateMaxCost, modelName } from "./pricing";
 
 export type LlmRequest<T> = {
@@ -112,32 +112,22 @@ export function getLlm(env: Env = process.env): Llm | null {
       throw new LlmCallError(`Fournisseur non pris en charge : ${provider} (anthropic ou openai).`, "");
     }
     const name = modelName(req.model);
-    let traceId = "";
+    const traceId = randomUUID();
     try {
-      const { result, traceId: t } = await withGeneration(
-        { name: `agent-${req.agent}`, model: name, input: { system: req.system, prompt: req.prompt }, metadata: { agent: req.agent } },
-        async (end) => {
-          const r = await generateText({
-            model: factory(name),
-            system: req.system,
-            prompt: req.prompt,
-            output: Output.object({ schema: req.schema }),
-            maxOutputTokens: req.maxOutputTokens,
-            maxRetries: 1,
-          });
-          const tokensIn = r.usage.inputTokens ?? 0;
-          const tokensOut = r.usage.outputTokens ?? 0;
-          const cost = costUsd(req.model, tokensIn, tokensOut);
-          end({ output: r.output, tokensIn, tokensOut, costUsd: cost });
-          return { output: r.output as T, tokensIn, tokensOut, costUsd: cost };
-        },
-      );
-      traceId = t;
-      return { ...result, traceId, model: name };
+      const r = await generateText({
+        model: factory(name),
+        system: req.system,
+        prompt: req.prompt,
+        output: Output.object({ schema: req.schema }),
+        maxOutputTokens: req.maxOutputTokens,
+        maxRetries: 1,
+      });
+      const tokensIn = r.usage.inputTokens ?? 0;
+      const tokensOut = r.usage.outputTokens ?? 0;
+      return { output: r.output as T, tokensIn, tokensOut, costUsd: costUsd(req.model, tokensIn, tokensOut), traceId, model: name };
     } catch (e) {
       if (e instanceof LlmCallError) throw e;
-      const t = e && typeof e === "object" && typeof (e as { langfuseTraceId?: unknown }).langfuseTraceId === "string" ? (e as { langfuseTraceId: string }).langfuseTraceId : traceId;
-      throw new LlmCallError(e instanceof Error ? e.message : String(e), t, usageFromError(e, req.model));
+      throw new LlmCallError(e instanceof Error ? e.message : String(e), traceId, usageFromError(e, req.model));
     }
   };
 }

@@ -7,7 +7,7 @@
  * Budgets vérifiés avant CHAQUE étape ; le run est écrit dans agent_actions (type reponse_analyste).
  */
 import { z } from "zod";
-import { insertVersion, type DbClient } from "../clickhouse";
+import { insertVersion, type DbClient } from "../db";
 import { DB_MISSING } from "../data/comptes";
 import { getParams } from "../params";
 import { actionRow, spentToday } from "./actions";
@@ -25,7 +25,7 @@ const HISTORY_ROWS = 50;
 const ENTRY_MAX_CHARS = 6000;
 
 export const READONLY_MISSING =
-  "Base en lecture seule non configurée : renseignez CLICKHOUSE_URL et CLICKHOUSE_READONLY_PASSWORD (utilisateur analyste).";
+  "Base en lecture seule non configurée : renseignez DATABASE_READONLY_URL (rôle analyste).";
 
 const graphiqueSchema = z.object({ type: z.enum(["bar", "line"]), x: z.string(), y: z.string() });
 
@@ -68,7 +68,7 @@ const questionSchema = z.object({ question: z.string({ error: QUESTION_MISSING }
 
 export const ANALYSTE_PROTOCOL = `Protocole (outils) : à chaque étape, renvoie UNE action.
 - action "describe_schema" : colonnes et descriptions des objets autorisés.
-- action "run_readonly_sql" avec sql : UNE requête SELECT ou WITH, uniquement sur ${ALLOWED_OBJECTS.join(", ")} (préfixe ciao_pro. facultatif), sans commentaire, sans SETTINGS ni FORMAT ; tables versionnées avec FINAL et is_deleted = 0 ; ${SQL_ROW_LIMIT} lignes au plus. Pour les dates, utilise toYear(), toMonday(), dateDiff(), today() plutôt que EXTRACT(… FROM …).
+- action "run_readonly_sql" avec sql : UNE requête SELECT ou WITH, uniquement sur ${ALLOWED_OBJECTS.join(", ")} (préfixe ciao_pro. facultatif), en SQL Postgres, sans commentaire ni point-virgule ; ${SQL_ROW_LIMIT} lignes au plus. Les tables donnent déjà l'état courant (dernière version). Dates : current_date, now(), date_trunc('week', x), x::date, (a::date - b::date) pour un écart en jours, interval '7 days' ; heure de Paris : x AT TIME ZONE 'Europe/Paris'.
 - action "repondre" avec reponse (et graphique si pertinent : type bar ou line, x et y = noms de colonnes de ta DERNIÈRE requête réussie, y numérique ; sinon null). Le tableau affiché à l'utilisateur est le résultat de ta dernière requête réussie : n'y recopie pas les lignes.
 Au plus ${ANALYSTE_MAX_STEPS} étapes. Les champs inutiles d'une action valent null.`;
 

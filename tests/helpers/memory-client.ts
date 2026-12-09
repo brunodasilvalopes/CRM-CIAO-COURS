@@ -1,11 +1,12 @@
-import { TABLES, type TableName } from "@/lib/clickhouse";
+import { TABLES, type TableName } from "@/lib/db";
 import { FakeClient, type RecordedQuery } from "./fake-client";
 
 /**
  * Faux client « mémoire » : garde les lignes insérées et répond aux SELECT simples sur UNE table
- * (`FROM ciao_pro.<table> [FINAL] WHERE …`) en filtrant par les paramètres `id`, `key`, `compte_id`, `cle`.
- * Avec FINAL : dernière version par clé, lignes supprimées (is_deleted = 1) retirées. Suffisant pour les
- * requêtes de lib/data (une table par requête) ; les requêtes à jointure renvoient [].
+ * (`FROM ciao_pro.<table> WHERE …`) en filtrant par les paramètres `id`, `key`, `compte_id`, `cle`.
+ * Comme les vues Postgres : `<table>` = dernière version par clé, lignes supprimées (is_deleted = 1) retirées ;
+ * `<table>_versions` = toutes les versions. Suffisant pour les requêtes de lib/data (une table par requête) ;
+ * les requêtes à jointure renvoient [].
  */
 export class MemoryClient extends FakeClient {
   constructor() {
@@ -32,10 +33,10 @@ export class MemoryClient extends FakeClient {
 
   private answer(q: RecordedQuery): Record<string, unknown>[] {
     if (/\bJOIN\b/i.test(q.query)) return [];
-    const m = /FROM\s+ciao_pro\.(\w+)(\s+FINAL)?/i.exec(q.query);
+    const m = /FROM\s+ciao_pro\.(\w+?)(_versions)?\b/i.exec(q.query);
     if (!m || !(m[1] in TABLES)) return [];
     const table = m[1] as TableName;
-    let rows = m[2] ? this.current(table) : this.rows(table);
+    let rows = m[2] ? this.rows(table) : this.current(table);
     const def = TABLES[table];
     for (const [p, v] of Object.entries(q.params ?? {})) {
       const col = p === "key" ? def.key : p;

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "./auth";
-import { db } from "./clickhouse";
+import { db } from "./db";
 import { can, canSee, type Permission, type Role } from "./roles";
 
 /** Contexte d'une page de l'app : session (sinon /login), droit d'accès à l'écran, client (null = base non configurée). */

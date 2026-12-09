@@ -1,8 +1,9 @@
 /**
- * Lignes lues en base → objets typés. ClickHouse renvoie en JSON les UInt64 en texte, les dates
- * DateTime64(3, 'Europe/Paris') en heure de Paris sans fuseau, les Bool en true/false : tout passe par ici.
+ * Lignes lues en base → objets typés. Le client Postgres renvoie les timestamptz en Date, les nombres en number
+ * (lib/db.ts), les dates calendaires en texte YYYY-MM-DD ; les faux clients des tests renvoient parfois du texte :
+ * tout passe par ici.
  */
-import type { Row } from "../clickhouse";
+import type { Row } from "../db";
 import { toDate } from "../rules/dates";
 import type { ScoreInput } from "../rules/score";
 

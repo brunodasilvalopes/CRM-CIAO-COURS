@@ -3,8 +3,8 @@
  * migrate ×2, seed ×2, absence de doublons (comptes stables entre les deux passages ; ids uniques),
  * puis exécution de chaque requête de lib/queries.ts (OK/KO). Code 1 au moindre KO.
  */
-import { runMigrate } from "../clickhouse/migrate";
-import { getClient, selectFinal, TABLES, type DbClient, type TableName } from "../lib/clickhouse";
+import { runMigrate } from "../db/migrate";
+import { getClient, select, TABLES, type DbClient, type TableName } from "../lib/db";
 import { MISSING_URL, consoleIo, isMain, runMain, type Env, type Io } from "../lib/cli";
 import { QUERIES, runQuery } from "../lib/queries";
 import { runSeed } from "./seed-demo";
@@ -15,10 +15,9 @@ async function counts(client: DbClient): Promise<Counts> {
   const out: Counts = {};
   for (const table of Object.keys(TABLES) as TableName[]) {
     const def = TABLES[table];
-    const final = def.kind === "event" ? "" : " FINAL";
-    const rows = await selectFinal<{ n: string | number; u: string | number }>(
+    const rows = await select<{ n: string | number; u: string | number }>(
       client,
-      `SELECT count() AS n, uniqExact(${def.key}) AS u FROM ciao_pro.${table}${final}`,
+      `SELECT count(*) AS n, count(DISTINCT ${def.key}) AS u FROM ciao_pro.${table}`,
     );
     out[table] = { n: Number(rows[0]?.n ?? 0), u: Number(rows[0]?.u ?? 0) };
   }
@@ -26,7 +25,7 @@ async function counts(client: DbClient): Promise<Counts> {
 }
 
 export async function runDbCheck(env: Env, io: Io = consoleIo, injected?: DbClient): Promise<number> {
-  if (!injected && !env.CLICKHOUSE_URL) {
+  if (!injected && !env.DATABASE_URL) {
     io.error(MISSING_URL);
     return 1;
   }

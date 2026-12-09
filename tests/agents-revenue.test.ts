@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { insertVersion } from "@/lib/clickhouse";
+import { insertVersion } from "@/lib/db";
 import { fillPlaceholders, handleLead, offreProText, pickCommercial } from "@/lib/agents/revenue";
 import { clearParamsCache, parseParams } from "@/lib/params";
 import { MemoryClient } from "./helpers/memory-client";

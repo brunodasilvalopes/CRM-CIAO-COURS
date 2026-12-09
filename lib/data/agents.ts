@@ -1,11 +1,9 @@
-/** Écran /agents : runs des agents (agent_actions), coût, tokens, latence, lien vers la trace Langfuse. */
-import type { DbClient, Row } from "../clickhouse";
+/** Écran /agents : runs des agents (agent_actions), modèle, coût, tokens, latence. */
+import type { DbClient, Row } from "../db";
 import { parsePayload } from "../agents/actions";
 import { run } from "../queries";
 import { toDate } from "../rules/dates";
 import { num, str } from "./rows";
-
-type Env = Record<string, string | undefined>;
 
 export type AgentRun = {
   id: string;
@@ -40,17 +38,6 @@ export function mapRun(r: Row): AgentRun {
     cout_usd: num(r.cout_usd),
     duree_ms: p.duree_ms !== undefined && Number.isFinite(d) && d >= 0 ? d : null,
   };
-}
-
-/**
- * Lien vers la trace dans Langfuse : `<LANGFUSE_BASE_URL>/project/<LANGFUSE_PROJECT_ID>/traces/<trace_id>`.
- * null si la trace, l'URL ou l'id de projet manque (l'id de trace reste affiché).
- */
-export function langfuseTraceUrl(traceId: string, env: Env = process.env): string | null {
-  const base = (env.LANGFUSE_BASE_URL ?? "").trim().replace(/\/+$/, "");
-  const project = (env.LANGFUSE_PROJECT_ID ?? "").trim();
-  if (!traceId || !/^[0-9a-f]{16,64}$/i.test(traceId) || !/^https?:\/\//.test(base) || !project) return null;
-  return `${base}/project/${encodeURIComponent(project)}/traces/${traceId}`;
 }
 
 export type AgentStats = { agent: string; runs: number; cout_usd: number; tokens: number };

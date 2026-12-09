@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { TABLES } from "@/lib/clickhouse";
+import { TABLES } from "@/lib/db";
 import { analyzeLeads, buildImportRows, formatReport, parseCsv, runImport, summaryLine } from "@/scripts/import-leads";
 import { FakeClient } from "./helpers/fake-client";
 
@@ -113,11 +113,11 @@ describe("runImport", () => {
     expect(written).toHaveLength(1);
   });
 
-  it("sans --dry-run et sans base : CLICKHOUSE_URL manquant, code 1", async () => {
+  it("sans --dry-run et sans base : DATABASE_URL manquant, code 1", async () => {
     const errs: string[] = [];
     const code = await runImport([fixturePath], {}, { log: () => {}, error: (m) => errs.push(m), writeReport: () => {} });
     expect(code).toBe(1);
-    expect(errs.join("\n")).toMatch(/CLICKHOUSE_URL manquant/);
+    expect(errs.join("\n")).toMatch(/DATABASE_URL manquant/);
   });
 
   it("fichier absent : code 1", async () => {

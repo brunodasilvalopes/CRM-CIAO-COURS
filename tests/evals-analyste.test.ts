@@ -27,8 +27,8 @@ function idealLlm() {
       if (/relances/.test(q)) return rep("3 relances sont à faire.");
       return rep("Deux comptes sont à risque.");
     }
-    if (/coût IA/.test(q)) return sql("WITH s AS (SELECT uniqExact(compte_id) AS n FROM commandes FINAL WHERE is_deleted = 0) SELECT sum(cout_usd) / any(s.n) AS c FROM agent_actions FINAL, s");
-    if (/CA/.test(q)) return sql("SELECT sum(montant_ht) AS ca FROM commandes FINAL WHERE is_deleted = 0");
+    if (/coût IA/.test(q)) return sql("WITH s AS (SELECT count(DISTINCT compte_id) AS n FROM commandes) SELECT sum(cout_usd) / max(s.n) AS c FROM agent_actions, s");
+    if (/CA/.test(q)) return sql("SELECT sum(montant_ht) AS ca FROM commandes");
     if (/deuxième|délai/.test(q)) return sql("SELECT * FROM v_kpi_semaine");
     if (/goût/.test(q)) return sql("SELECT gout_top, count() AS n FROM releves GROUP BY gout_top ORDER BY n DESC");
     if (/stock/.test(q)) return sql("SELECT compte_id, jours_de_stock FROM v_rythme WHERE jours_de_stock < 7");
@@ -67,7 +67,7 @@ describe("évaluations analyste", () => {
   }, 30_000);
 
   it("pnpm eval analyste avec clé mais sans base lecture seule : message clair, code 2, aucun appel", () => {
-    const env = { ...process.env, ANTHROPIC_API_KEY: "cle-de-test-non-utilisee", OPENAI_API_KEY: "", CLICKHOUSE_URL: "", CLICKHOUSE_READONLY_PASSWORD: "" };
+    const env = { ...process.env, ANTHROPIC_API_KEY: "cle-de-test-non-utilisee", OPENAI_API_KEY: "", DATABASE_URL: "", DATABASE_READONLY_URL: "" };
     const r = spawnSync("pnpm", ["-s", "exec", "tsx", "evals/run.ts", "analyste"], { encoding: "utf8", env });
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("Base en lecture seule absente");

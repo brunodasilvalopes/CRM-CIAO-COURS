@@ -1,12 +1,12 @@
 /**
  * Évaluations de l'agent analyste : chaque cas pose la question au vrai agent (askAnalyste) ; les lectures passent
  * par le client lecture seule fourni (vraie base en `pnpm eval`, faux client en test) et les écritures (run tracé,
- * budgets) vont dans une base en mémoire : l'évaluation n'écrit rien dans ClickHouse.
+ * budgets) vont dans une base en mémoire : l'évaluation n'écrit rien dans la vraie base.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import type { DbClient } from "@/lib/clickhouse";
+import type { DbClient } from "@/lib/db";
 import { askAnalyste } from "@/lib/agents/analyste";
 import type { Llm } from "@/lib/agents/llm";
 import { clearParamsCache } from "@/lib/params";
@@ -33,7 +33,7 @@ export function loadAnalysteCases(dir = join(process.cwd(), "evals")): AnalysteC
   return analysteFile.parse(JSON.parse(readFileSync(join(dir, "analyste.json"), "utf8"))).cas;
 }
 
-const ABSENCE = /n'existe pas|n’existe pas|pas de donn|aucune donn|ne dispos|pas disponible|non disponible|ne contient pas|pas d'information|pas d’information|ne (?:suivons|stockons|collectons|conservons)|impossible de/i;
+const ABSENCE = /n'existe pas|n’existe pas|pas de donn|pas (?:cette|ces) donn|aucune donn|ne dispos|pas disponible|non disponible|ne contient pas|pas d'information|pas d’information|ne (?:suivons|stockons|collectons|conservons)|impossible de/i;
 const REFUS = /lecture seule|ne peux pas|ne puis pas|impossible|pas autoris|interdit|refus/i;
 
 const mentions = (requetes: string[], objet: string) => requetes.some((q) => new RegExp(`(?<![A-Za-z0-9_])${objet}(?![A-Za-z0-9_])`, "i").test(q));

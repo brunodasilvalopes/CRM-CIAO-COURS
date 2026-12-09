@@ -1,15 +1,14 @@
 /**
  * Rythme de vente, jours de stock et date de relance d'un compte client.
  *
- * Même formule que la vue ciao_pro.v_rythme (clickhouse/schema.sql) :
- *   jours_entre       = greatest(dateDiff('day',
- *                         if(prev IS NULL OR prev.releve_at < l.livree_at, l.livree_at, prev.releve_at),
- *                         cur.releve_at), 1)
+ * Même formule que la vue ciao_pro.v_rythme (db/schema.sql) :
+ *   reference         = CASE WHEN prev IS NULL OR prev.releve_at < l.livree_at THEN l.livree_at ELSE prev.releve_at END
+ *   jours_entre       = greatest(jour_paris(cur.releve_at) - jour_paris(reference), 1)   (NULL sans référence)
  *   canettes_par_jour = cur.canettes_vendues / jours_entre
- *   jours_de_stock    = if(canettes_par_jour > 0, cur.stock_restant / canettes_par_jour, NULL)
- *   date_relance      = toDate(cur.releve_at) + floor(jours_de_stock) - delai - securite
- * où cur = dernier relevé, prev = l'avant-dernier, l = dernière livraison. dateDiff('day') compte des dates
- * calendaires à Paris (colonnes DateTime64(3, 'Europe/Paris')) : voir ./dates.ts.
+ *   jours_de_stock    = CASE WHEN canettes_par_jour > 0 THEN cur.stock_restant / canettes_par_jour END
+ *   date_relance      = jour_paris(cur.releve_at) + floor(jours_de_stock) - delai - securite
+ * où cur = dernier relevé, prev = l'avant-dernier, l = dernière livraison. les jours sont des dates
+ * calendaires à Paris (x AT TIME ZONE 'Europe/Paris')::date : voir ./dates.ts.
  * En plus de la vue : deux relevés le jour du dernier relevé aux stocks incohérents → « alerte », aucun calcul.
  */
 import { addDays, calendarDaysBetween, parisDay } from "./dates";

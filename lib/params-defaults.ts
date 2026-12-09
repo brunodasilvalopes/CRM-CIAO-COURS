@@ -1,5 +1,5 @@
 /**
- * Valeurs par défaut des paramètres : SEULE copie dans le code de l'INSERT de clickhouse/schema.sql
+ * Valeurs par défaut des paramètres : SEULE copie dans le code de l'INSERT de db/schema.sql
  * (un test vérifie qu'elles sont identiques). Utilisées quand la base n'est pas configurée ou qu'une
  * valeur de la base est illisible.
  */

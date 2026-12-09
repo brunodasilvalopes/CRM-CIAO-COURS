@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { parseParametresInsert } from "@/clickhouse/ddl";
+import { parseParametresInsert } from "@/db/ddl";
 import { PARAM_DEFAULTS } from "@/lib/params-defaults";
 import { clearParamsCache, getParams, parseParams } from "@/lib/params";
 import { FakeClient } from "./helpers/fake-client";
 
-const schema = readFileSync(path.join(__dirname, "..", "clickhouse", "schema.sql"), "utf8");
+const schema = readFileSync(path.join(__dirname, "..", "db", "schema.sql"), "utf8");
 
 describe("PARAM_DEFAULTS = INSERT de schema.sql", () => {
   it("mêmes clés, valeurs et hypothèses (doublon toléré : la dernière valeur gagne)", () => {
@@ -51,7 +51,7 @@ describe("parseParams", () => {
     expect(p.invalid.sort()).toEqual(["delai_livraison_jours", "score_poids"]);
   });
 
-  it("hypothese reçue en 0/1 (JSON ClickHouse) ou booléen", () => {
+  it("hypothese reçue en 0/1 ou booléen", () => {
     const p = parseParams([{ cle: "prix_pro_ht", valeur: "1.2", hypothese: 0 }]);
     expect(p.hypothese.prix_pro_ht).toBe(false);
     expect(p.values.prix_pro_ht).toBe(1.2);
@@ -66,7 +66,7 @@ describe("getParams", () => {
     expect(p.source).toBe("defauts");
   });
 
-  it("lit parametres FINAL et met en cache 60 s", async () => {
+  it("lit la vue parametres et met en cache 60 s", async () => {
     const client = new FakeClient();
     client.onQuery = () => [{ cle: "prix_pro_ht", valeur: "1.50", hypothese: true }];
     let now = 1_000_000;
@@ -74,7 +74,7 @@ describe("getParams", () => {
     now += 59_000;
     await getParams(client, () => now);
     expect(client.queries).toHaveLength(1);
-    expect(client.queries[0].query).toMatch(/parametres FINAL/);
+    expect(client.queries[0].query).toMatch(/FROM ciao_pro\.parametres$/);
     expect(a.values.prix_pro_ht).toBe(1.5);
     now += 2_000;
     await getParams(client, () => now);

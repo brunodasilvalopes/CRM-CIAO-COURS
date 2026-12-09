@@ -1,4 +1,4 @@
-import { db } from "@/lib/clickhouse";
+import { db } from "@/lib/db";
 import { oppositionGet, oppositionPost } from "@/lib/agents/http";
 
 export const dynamic = "force-dynamic";

@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { getClient, insertVersion, selectFinal, type DbClient, type Row } from "../lib/clickhouse";
+import { getClient, insertVersion, select, type DbClient, type Row } from "../lib/db";
 import { MISSING_URL, consoleIo, isMain, runMain, type Env, type Io } from "../lib/cli";
 import {
   checkLeadQuality,
@@ -262,7 +262,7 @@ export function formatReport(a: Analysis, file: string, at: Date, extra: string[
 }
 
 // ---------------------------------------------------------------------------
-// Lignes ClickHouse
+// Lignes de la base
 // ---------------------------------------------------------------------------
 
 const STRUCTURE: Record<string, string> = { franchise: "franchise", chaine: "chaine", distributeur_auto: "societe" };
@@ -344,7 +344,7 @@ export async function runImport(args: string[], env: Env, io: ImportIo = default
     io.error(`Fichier introuvable : ${file}`);
     return 1;
   }
-  if (!dryRun && !io.client && !env.CLICKHOUSE_URL) {
+  if (!dryRun && !io.client && !env.DATABASE_URL) {
     io.error(MISSING_URL);
     return 1;
   }
@@ -366,9 +366,9 @@ export async function runImport(args: string[], env: Env, io: ImportIo = default
       const emails = analysis.kept.map((l) => l.email);
       const existing = new Set(
         (
-          await selectFinal<{ email: string }>(
+          await select<{ email: string }>(
             client,
-            "SELECT lower(email) AS email FROM ciao_pro.contacts FINAL WHERE is_deleted = 0 AND lower(email) IN {emails:Array(String)}",
+            "SELECT lower(email) AS email FROM ciao_pro.contacts WHERE lower(email) = ANY({emails:text[]})",
             { emails },
           )
         ).map((r) => r.email),

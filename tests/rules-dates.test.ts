@@ -39,13 +39,13 @@ describe("dates calendaires Europe/Paris", () => {
     expect(addDays("2026-12-09", 0)).toBe("2026-12-09");
   });
 
-  it("toDate : Date, epoch ms, ISO avec fuseau, texte ClickHouse sans fuseau = heure de Paris", () => {
+  it("toDate : Date, epoch ms, ISO avec fuseau, texte sans fuseau = heure de Paris", () => {
     const d = new Date("2026-12-09T10:00:00Z");
     expect(toDate(d)?.getTime()).toBe(d.getTime());
     expect(toDate(d.getTime())?.getTime()).toBe(d.getTime());
     expect(toDate(String(d.getTime()))?.getTime()).toBe(d.getTime());
     expect(toDate("2026-12-09T10:00:00.000Z")?.getTime()).toBe(d.getTime());
-    // ClickHouse renvoie les DateTime64(3, 'Europe/Paris') en heure de Paris, sans fuseau.
+    // Un texte sans fuseau (formulaire, ancien export) se lit en heure de Paris.
     expect(toDate("2026-12-09 11:00:00.000")?.toISOString()).toBe("2026-12-09T10:00:00.000Z");
     expect(toDate("2026-07-09 11:00:00")?.toISOString()).toBe("2026-07-09T09:00:00.000Z");
     expect(toDate("2026-07-09")?.toISOString()).toBe("2026-07-08T22:00:00.000Z");

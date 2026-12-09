@@ -1,11 +1,15 @@
 /**
- * Point d'accès unique à ClickHouse.
+ * Point d'accès unique à la base Postgres (Supabase, schéma ciao_pro).
  *
- * Règle : jamais de mise à jour ni de suppression SQL. Une modification = une nouvelle version de la ligne
- * COMPLÈTE (ReplacingMergeTree), une suppression = une nouvelle version avec is_deleted = 1.
- * Les lectures de tables versionnées se font avec FINAL (vérifié par selectFinal).
+ * Règle : on ne modifie jamais une ligne en place. Une modification = une nouvelle version de la ligne
+ * COMPLÈTE dans <table>_versions ; une suppression = une nouvelle version avec is_deleted = 1.
+ * Les lectures passent par la vue <table> (dernière version non supprimée) : `FROM ciao_pro.comptes` lit
+ * donc l'état courant. Les événements (releves, activites) sont des tables simples en ajout seul.
+ *
+ * Requêtes paramétrées : `{nom}` ou `{nom:type}` dans le SQL (ex. `{id:uuid}`, `{ids:uuid[]}`), valeurs dans
+ * `query_params` ; le client les traduit en $1, $2… (avec `::type` si précisé).
  */
-import { ClickHouseLogLevel, createClient, type ClickHouseClient } from "@clickhouse/client";
+import postgres from "postgres";
 
 export const DB = "ciao_pro";
 
@@ -14,7 +18,7 @@ export type TableDef = { kind: TableKind; key: string; columns: readonly string[
 
 const VERSIONED_SYSTEM = ["version", "is_deleted"] as const;
 
-/** Colonnes de chaque table, dans l'ordre du DDL (un test les compare à clickhouse/schema.sql). */
+/** Colonnes de chaque table, dans l'ordre du DDL (un test les compare à db/schema.sql). */
 const TABLE_DEFS = {
   comptes: {
     kind: "versioned",
@@ -96,74 +100,104 @@ export interface DbClient {
 }
 
 type Env = Record<string, string | undefined>;
+type Sql = ReturnType<typeof postgres>;
 
-function wrap(ch: ClickHouseClient): DbClient {
+/** Table physique d'une insertion : `ciao_pro.comptes` → `ciao_pro.comptes_versions` pour une entité versionnée. */
+export function physicalTable(table: string): string {
+  const name = table.startsWith(`${DB}.`) ? table.slice(DB.length + 1) : table;
+  const def = (TABLES as Record<string, TableDef | undefined>)[name];
+  if (!def) throw new Error(`Table inconnue : ${table}`);
+  return def.kind === "event" ? `${DB}.${name}` : `${DB}.${name}_versions`;
+}
+
+const PARAM_RE = /\{(\w+)(?::([A-Za-z_][\w ]*(?:\[\])?))?\}/g;
+
+/** `{nom}` / `{nom:type}` → `$n` / `$n::type` (un même nom réutilise le même $n). */
+export function toPositional(query: string, params: Record<string, unknown> = {}): { text: string; values: unknown[] } {
+  const index = new Map<string, number>();
+  const values: unknown[] = [];
+  const text = query.replace(PARAM_RE, (_m, name: string, type: string | undefined) => {
+    if (!(name in params)) throw new Error(`Paramètre SQL manquant : ${name}`);
+    let n = index.get(name);
+    if (n === undefined) {
+      values.push(params[name]);
+      n = values.length;
+      index.set(name, n);
+    }
+    return type ? `$${n}::${type}` : `$${n}`;
+  });
+  return { text, values };
+}
+
+const INSERT_CHUNK = 500;
+
+function wrap(sql: Sql): DbClient {
   return {
     async insert({ table, values }) {
-      await ch.insert({
-        table,
-        values,
-        format: "JSONEachRow",
-        clickhouse_settings: { date_time_input_format: "best_effort" },
-      });
+      if (values.length === 0) return;
+      const target = physicalTable(table);
+      const cols = Object.keys(values[0]);
+      // Événements : id déjà présent → ignoré (un seed relancé n'ajoute aucun doublon).
+      const conflict = TABLES[target.slice(DB.length + 1) as TableName]?.kind === "event" ? " ON CONFLICT DO NOTHING" : "";
+      for (let i = 0; i < values.length; i += INSERT_CHUNK) {
+        const chunk = values.slice(i, i + INSERT_CHUNK);
+        const flat: unknown[] = [];
+        const tuples = chunk.map((row) => `(${cols.map((c) => (flat.push(row[c] ?? null), `$${flat.length}`)).join(", ")})`);
+        await sql.unsafe(
+          `INSERT INTO ${target} (${cols.map((c) => `"${c}"`).join(", ")}) VALUES ${tuples.join(", ")}${conflict}`,
+          flat as never[],
+        );
+      }
     },
     async query<T = Row>({ query, query_params }: { query: string; query_params?: Record<string, unknown> }) {
-      const rs = await ch.query({ query, query_params, format: "JSONEachRow" });
-      return rs.json<T>();
+      if (!query_params || Object.keys(query_params).length === 0) return (await sql.unsafe(query)) as unknown as T[];
+      const { text, values } = toPositional(query, query_params);
+      return (await sql.unsafe(text, values as never[])) as unknown as T[];
     },
     async command({ query }) {
-      await ch.command({ query });
+      await sql.unsafe(query);
     },
-    // Pas ch.ping() : /ping de ClickHouse ne vérifie ni l'identifiant, ni le mot de passe, ni la base.
-    // Une vraie requête authentifiée sur la base configurée échoue si l'un des trois est faux.
     async ping() {
       try {
-        const rs = await ch.query({ query: "SELECT 1 AS ok", format: "JSONEachRow" });
-        const rows = await rs.json<{ ok: number }>();
+        const rows = await sql.unsafe("SELECT 1 AS ok");
         return Number(rows[0]?.ok) === 1;
       } catch {
         return false;
       }
     },
     async close() {
-      await ch.close();
+      await sql.end({ timeout: 5 });
     },
   };
 }
 
-/** Client lecture/écriture, ou null si CLICKHOUSE_URL est absent (mode « base non configurée »). */
-export function getClient(env: Env = process.env): DbClient | null {
-  if (!env.CLICKHOUSE_URL) return null;
-  return wrap(
-    createClient({
-      url: env.CLICKHOUSE_URL,
-      ...(env.CLICKHOUSE_PATHNAME ? { pathname: env.CLICKHOUSE_PATHNAME } : {}),
-      username: env.CLICKHOUSE_USER || "default",
-      password: env.CLICKHOUSE_PASSWORD || "",
-      database: env.CLICKHOUSE_DATABASE || DB,
-      request_timeout: 15_000,
-      clickhouse_settings: { prefer_column_name_to_alias: 1 },
-      // Les erreurs sont rapportées par l'appelant en une ligne (pas de trace de pile dans les scripts).
-      log: { level: ClickHouseLogLevel.OFF },
-    }),
-  );
+function connect(url: string, max: number): Sql {
+  return postgres(url, {
+    prepare: false, // pooler Supavisor en mode transaction
+    ssl: /localhost|127\.0\.0\.1/.test(url) ? false : "require",
+    max,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    onnotice: () => {},
+    types: {
+      // Nombres renvoyés en nombres JS (count, sum, numeric) ; dates calendaires en texte YYYY-MM-DD.
+      int8: { to: 20, from: [20], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },
+      numeric: { to: 1700, from: [1700], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },
+      date: { to: 1082, from: [1082], serialize: (x: string) => x, parse: (x: string) => x },
+    },
+  });
 }
 
-/** Client lecture seule (utilisateur `analyste`), ou null s'il n'est pas configuré. */
+/** Client lecture/écriture, ou null si DATABASE_URL est absent (mode « base non configurée »). */
+export function getClient(env: Env = process.env): DbClient | null {
+  if (!env.DATABASE_URL) return null;
+  return wrap(connect(env.DATABASE_URL, 5));
+}
+
+/** Client lecture seule (rôle `analyste`), ou null s'il n'est pas configuré. */
 export function getReadonlyClient(env: Env = process.env): DbClient | null {
-  if (!env.CLICKHOUSE_URL || !env.CLICKHOUSE_READONLY_PASSWORD) return null;
-  return wrap(
-    createClient({
-      url: env.CLICKHOUSE_URL,
-      ...(env.CLICKHOUSE_PATHNAME ? { pathname: env.CLICKHOUSE_PATHNAME } : {}),
-      username: env.CLICKHOUSE_READONLY_USER || "analyste",
-      password: env.CLICKHOUSE_READONLY_PASSWORD,
-      database: env.CLICKHOUSE_DATABASE || DB,
-      request_timeout: 10_000,
-            // Les erreurs sont rapportées par l'appelant en une ligne (pas de trace de pile dans les scripts).
-      log: { level: ClickHouseLogLevel.OFF },
-    }),
-  );
+  if (!env.DATABASE_READONLY_URL) return null;
+  return wrap(connect(env.DATABASE_READONLY_URL, 2));
 }
 
 let shared: DbClient | null | undefined;
@@ -199,7 +233,7 @@ function checkRow(table: TableName, row: Row): Row {
   const def: TableDef = TABLES[table];
   const business = def.columns.filter((c) => !def.system.includes(c));
   for (const k of Object.keys(row)) {
-    if (def.system.includes(k)) throw new Error(`${table} : la colonne système « ${k} » est gérée par lib/clickhouse.ts`);
+    if (def.system.includes(k)) throw new Error(`${table} : la colonne système « ${k} » est gérée par lib/db.ts`);
     if (!def.columns.includes(k)) throw new Error(`${table} : colonne inconnue « ${k} »`);
   }
   const missing = business.filter((c) => !(c in row) || row[c] === undefined);
@@ -226,7 +260,7 @@ async function writeVersions(client: DbClient, table: TableName, rows: Row[], is
   await client.insert({ table: `${DB}.${table}`, values });
 }
 
-/** Insère des événements (MergeTree, append-only). */
+/** Insère des événements (ajout seul ; un id déjà présent est ignoré). */
 export async function insertEvent(client: DbClient, table: TableName, rows: Row[]): Promise<void> {
   if (TABLES[table].kind !== "event") throw new Error(`${table} est versionnée : utiliser insertVersion`);
   if (rows.length === 0) return;
@@ -235,12 +269,7 @@ export async function insertEvent(client: DbClient, table: TableName, rows: Row[
 
 async function readCurrent(client: DbClient, table: TableName, key: string): Promise<Row> {
   const def: TableDef = TABLES[table];
-  const deletedFilter = def.kind === "versioned" ? " AND is_deleted = 0" : "";
-  const rows = await selectFinal(
-    client,
-    `SELECT * FROM ${DB}.${table} FINAL WHERE ${def.key} = {key:${def.key === "id" ? "UUID" : "String"}}${deletedFilter} LIMIT 1`,
-    { key },
-  );
+  const rows = await select(client, `SELECT * FROM ${DB}.${table} WHERE ${def.key} = {key} LIMIT 1`, { key });
   if (rows.length === 0) throw new Error(`${table} : ligne ${key} introuvable`);
   const row: Row = {};
   for (const c of def.columns) if (!def.system.includes(c)) row[c] = rows[0][c];
@@ -248,7 +277,7 @@ async function readCurrent(client: DbClient, table: TableName, key: string): Pro
 }
 
 /**
- * Modifie une ligne versionnée : lit la version courante (FINAL), applique le patch et réinsère la ligne
+ * Modifie une ligne versionnée : lit la version courante (vue), applique le patch et réinsère la ligne
  * complète. Toute modification passe par là : jamais d'insertion partielle.
  */
 export async function updateVersion(client: DbClient, table: TableName, key: string, patch: Row): Promise<Row> {
@@ -278,27 +307,7 @@ export async function softDelete(client: DbClient, table: TableName, key: string
 // Lectures
 // ---------------------------------------------------------------------------
 
-const VERSIONED_RE = new RegExp(
-  `\\b(?:FROM|JOIN)\\s+(?:${DB}\\.)?(${VERSIONED_TABLES.join("|")})\\b((?:\\s+\\w+){0,3})`,
-  "gi",
-);
-const NOT_ALIAS = /^(WHERE|GROUP|ORDER|LIMIT|PREWHERE|JOIN|LEFT|RIGHT|INNER|FULL|CROSS|ON|USING|UNION|SETTINGS|HAVING|FORMAT|ARRAY|GLOBAL|ANY|ALL|SAMPLE)$/i;
-
-/** Lève une erreur si une table versionnée est lue sans FINAL. */
-export function assertFinal(sql: string): void {
-  for (const m of sql.matchAll(VERSIONED_RE)) {
-    const tokens = m[2].trim().split(/\s+/).filter(Boolean);
-    let i = 0;
-    if (tokens[i]?.toUpperCase() === "AS") i += 2;
-    else if (tokens[i] && tokens[i].toUpperCase() !== "FINAL" && !NOT_ALIAS.test(tokens[i])) i += 1;
-    if (tokens[i]?.toUpperCase() !== "FINAL") {
-      throw new Error(`Lecture de la table versionnée « ${m[1]} » sans FINAL`);
-    }
-  }
-}
-
-/** SELECT avec contrôle FINAL sur les tables versionnées. */
-export async function selectFinal<T = Row>(client: DbClient, sql: string, params: Record<string, unknown> = {}): Promise<T[]> {
-  assertFinal(sql);
+/** SELECT paramétré (les vues donnent déjà la dernière version : pas de contrôle particulier). */
+export async function select<T = Row>(client: DbClient, sql: string, params: Record<string, unknown> = {}): Promise<T[]> {
   return client.query<T>({ query: sql, query_params: params });
 }

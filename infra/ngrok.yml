@@ -1,5 +1,0 @@
-version: "3"
-endpoints:
-  - name: ciao
-    upstream:
-      url: 8090

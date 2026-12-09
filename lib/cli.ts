@@ -7,7 +7,7 @@ export type Io = { log: (m: string) => void; error: (m: string) => void };
 export type Env = Record<string, string | undefined>;
 export const consoleIo: Io = { log: (m) => console.log(m), error: (m) => console.error(m) };
 
-export const MISSING_URL = "CLICKHOUSE_URL manquant : renseignez les variables CLICKHOUSE_* dans .env.local (voir .env.example).";
+export const MISSING_URL = "DATABASE_URL manquant : renseignez DATABASE_URL (et DATABASE_READONLY_URL) dans .env.local (voir .env.example).";
 
 /** Vrai si le module est le point d'entrée du processus (et non importé par un test). */
 export function isMain(moduleUrl: string): boolean {

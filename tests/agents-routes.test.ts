@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// Les vrais fichiers de route, avec auth() sans session et sans CLICKHOUSE_URL (db() = null).
+// Les vrais fichiers de route, avec auth() sans session et sans DATABASE_URL (db() = null).
 vi.mock("@/lib/auth", () => ({ auth: async () => null }));
 
 afterEach(() => vi.unstubAllEnvs());
@@ -21,7 +21,7 @@ describe("fichiers app/api (branchement réel)", () => {
   });
 
   it("POST /api/leads sans base → 503 JSON explicite", async () => {
-    vi.stubEnv("CLICKHOUSE_URL", "");
+    vi.stubEnv("DATABASE_URL", "");
     const { POST } = await import("@/app/api/leads/route");
     const res = await POST(new Request("http://x", { method: "POST", body: JSON.stringify({ email: "a@salle.example.com", message: "Bonjour" }) }));
     expect(res.status).toBe(503);

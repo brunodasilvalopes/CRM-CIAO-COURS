@@ -1,10 +1,10 @@
-import type { DbClient } from "@/lib/clickhouse";
+import type { DbClient } from "@/lib/db";
 
 export type RecordedInsert = { table: string; values: Record<string, unknown>[] };
 export type RecordedQuery = { query: string; params: Record<string, unknown> | undefined };
 
 /**
- * Faux client ClickHouse : enregistre les insertions, requêtes et commandes.
+ * Faux client de base : enregistre les insertions, requêtes et commandes.
  * `onQuery` décide des lignes renvoyées par chaque SELECT.
  */
 export class FakeClient implements DbClient {

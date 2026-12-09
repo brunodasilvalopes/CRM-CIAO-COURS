@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { parseParams } from "@/lib/params";
-import { QUERIES, placeholders, runQuery } from "@/lib/queries";
+import { QUERIES, placeholders } from "@/lib/queries";
 import { buildRelances, filterComptes, mapLead, sortByScore, toListItem, type CompteListItem } from "@/lib/data/read";
 import type { CommandeRow, ReleveRow } from "@/lib/data/rows";
 import { buildDemoData } from "@/scripts/seed-demo";
-import { FakeClient } from "./helpers/fake-client";
 
 const params = parseParams([]);
 const NOW = new Date("2026-12-09T09:00:00Z");
@@ -113,7 +112,7 @@ describe("buildRelances", () => {
 });
 
 describe("mapLead", () => {
-  it("délai de réponse en minutes ; en attente sinon ; compte nul ClickHouse → null", () => {
+  it("délai de réponse en minutes ; en attente sinon ; compte nul → null", () => {
     const l = mapLead({ id: "l", recu_at: "2026-12-09 09:00:00.000", premiere_reponse_at: "2026-12-09 09:45:00.000", compte_id: "00000000-0000-0000-0000-000000000000" }, NOW);
     expect(l.delai_min).toBe(45);
     expect(l.en_attente).toBe(false);
@@ -125,14 +124,11 @@ describe("mapLead", () => {
 });
 
 describe("requêtes nommées", () => {
-  it("toutes ont des paramètres d'exemple complets ; seul l'historique des paramètres lit toutes les versions", () => {
+  it("toutes ont des paramètres d'exemple complets ; seul l'historique des paramètres lit une table *_versions", () => {
     for (const q of QUERIES) expect(Object.keys(q.params).sort(), q.name).toEqual(placeholders(q.sql).sort());
-    expect(QUERIES.filter((q) => q.allVersions).map((q) => q.name)).toEqual(["parametres_historique"]);
+    expect(QUERIES.filter((q) => /_versions\b/.test(q.sql)).map((q) => q.name)).toEqual(["parametres_historique"]);
   });
-  it("runQuery refuse une table versionnée sans FINAL (hors historique)", async () => {
-    const c = new FakeClient();
-    await expect(runQuery(c, { name: "x", sql: "SELECT * FROM ciao_pro.comptes", params: {} })).rejects.toThrow(/FINAL/);
-    await runQuery(c, QUERIES.find((q) => q.allVersions)!);
-    expect(c.queries).toHaveLength(1);
+  it("aucune requête en dialecte ClickHouse", () => {
+    for (const q of QUERIES) expect(q.sql, q.name).not.toMatch(/\bFINAL\b|toString\(|count\(\)|\{\w+:[A-Z]/);
   });
 });

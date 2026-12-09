@@ -1,29 +1,233 @@
-# Ciao Pro — CRM agentique de Ciao Energy
+# Ciao Pro — Stratégie 2027 et CRM agentique pour Ciao Energy
 
-Projet de cours (CRM for Revenue, Eugenia School). La spec complète est dans [`CLAUDE.md`](CLAUDE.md) ; les décisions
-prises en route dans [`docs/usine/ciao-pro/DECISIONS.md`](docs/usine/ciao-pro/DECISIONS.md).
+| | |
+|---|---|
+| **Cours** | CRM for Revenue — Eugenia School |
+| **Date** | 2026-12-09 |
+| **Équipe** | _[prénoms]_ |
+
+> **Mission** : créer un canal de vente directe aux salles de sport et aux lieux 18–34 ans, et ne perdre aucun client,
+> ni avant la première commande, ni après.
+
+📄 Spec complète : https://claude.ai/artifact/4HJUdSUZ1Gripyf8eknSap · 🛠️ [`CLAUDE.md`](CLAUDE.md) : plan de build en
+9 phases · 🗄️ [`db/schema.sql`](db/schema.sql) : modèle de données · 🚀 [`MISE-EN-ROUTE.md`](MISE-EN-ROUTE.md) :
+brancher la base, l'IA, les emails et Vercel.
+
+**Sommaire** — [1. La mission](#1-la-mission-en-un-schéma) · [2. Le constat](#2-le-constat) ·
+[3. Stratégie 2027](#3-stratégie-2027) · [4. Le CRM](#4-le-crm) · [5. Les 3 agents](#5-les-3-agents) ·
+[6. Indicateurs](#6-indicateurs-suivis-chaque-semaine) · [7. Risques](#7-risques) · [8. Stack](#8-stack-et-livrables) ·
+[Démarrer](#démarrer-en-5-commandes-sans-aucune-clé)
+
+---
+
+## 1. La mission en un schéma
+
+```mermaid
+flowchart LR
+  P["<b>Problème</b><br/>0 recommande sur 8 pros<br/>leads rappelés après 7 jours"]
+  S["<b>Stratégie</b><br/>Ciao Pro : vente directe<br/>salles + lieux 18–34 ans"]
+  C["<b>CRM agentique</b><br/>qui appeler, quand,<br/>pour dire quoi"]
+  R["<b>Résultat 2027</b><br/>250 comptes actifs<br/>~132 k€ HT (scénario base)"]
+  P --> S --> C --> R
+```
+
+## 2. Le constat
+
+| Constat | Chiffre | Source |
+|---|---|---|
+| Démarrage en grande distribution | ~1,4 M€ en 1 semaine, 1 magasin sur 4 référencé | NielsenIQ (via Les Gens d'Internet) |
+| Public des salles = public de Ciao | 66 % des abonnés ont 18–34 ans, 2 à 3 passages par semaine | La Réclame, The Media Leader |
+| Salles en France | 6 811 établissements actifs | Toute la Franchise |
+| Notre fichier | 15 pros, 8 acheteurs, 0 recommande | `CiaoEnergy-leads.csv` |
+| Demande hors salles | 6 des 8 acheteurs ne sont pas des salles | `CiaoEnergy-leads.csv` |
+
+**À retenir : on perd l'argent après la vente, pas avant.**
+
+## 3. Stratégie 2027
+
+### Cibles, par priorité
+1. **Salles indépendantes et CrossFit** : le gérant décide seul
+2. **Sociétés de distributeurs** : 1 accord = plusieurs lieux
+3. **Lieux 18–34 ans** : bars étudiants, caves, foodtrucks
+4. **Franchises**, club par club
+5. **Studios premium**
+6. **Grandes chaînes** : 2027 S2, avec preuves
+
+❌ **Exclus** : lieux accueillant surtout des mineurs, exclusivité avec une autre boisson, aucun point de vente.
+
+### 6 leviers
+
+| # | Levier | Action | KPI |
+|---|---|---|---|
+| 1 | Rétention d'abord | Relance avant rupture, suivi à J+14 | Taux de 2e commande |
+| 2 | Speed to lead | Réponse en moins d'1 h (lead 7× plus qualifié) | Délai médian de réponse |
+| 3 | Offre pro | Prix pro, minimum de commande, carton d'essai, PLV | Panier moyen |
+| 4 | Prospection scorée | Appeler les A, puis les B | Comptes signés par semaine |
+| 5 | Parrainage | 1 carton offert par salle parrainée | % comptes venus par parrainage |
+| 6 | Preuve créateurs | Carte des « salles Ciao » relayée par les créateurs | Leads entrants par mois |
+
+### Modèle économique
+
+**CA = comptes actifs × canettes par compte et par mois × prix pro**
+
+| Scénario | Canettes par compte et par mois | CA 2027 |
+|---|---|---|
+| Bas | 55 | ~66 k€ HT |
+| **Base** | **110** | **~132 k€ HT** |
+| Haut | 270 | ~324 k€ HT |
+
+_Hypothèses : prix pro de 1 € HT, salle de 500 adhérents, 2 % d'achat par passage. À valider avec le CEO._
+
+### Objectifs
+
+| | T1 | T2 | T3 | T4 |
+|---|---|---|---|---|
+| Comptes actifs | 40 | 90 | 160 | 250 |
+| Taux de 2e commande | 40 % | 50 % | 55 % | 60 % |
+| Délai de réponse | < 1 h | < 1 h | < 1 h | < 1 h |
+
+## 4. Le CRM
+
+### Pour qui
+
+| Rôle | Écran d'accueil | Ce que l'IA lui retire |
+|---|---|---|
+| Commercial | Aujourd'hui | Qualifier un lead, rédiger la 1re réponse |
+| Ops | Relances | Calculer le stock, rédiger la relance |
+| Direction | Tableau de bord | Répondre à ses questions sur les données |
+| Admin | Paramètres | Nettoyer les imports |
+
+### Pipeline
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  Nouveau --> Qualifié
+  Qualifié --> OffreEnvoyee
+  OffreEnvoyee --> PremiereCommande
+  PremiereCommande --> Recommande
+  Recommande --> ARisque: pas de commande depuis 45 j
+  ARisque --> Recommande: relance
+  Qualifié --> Perdu: raison obligatoire
+  OffreEnvoyee --> Perdu: raison obligatoire
+  ARisque --> Perdu: raison obligatoire
+  OffreEnvoyee: Offre envoyée
+  PremiereCommande: 1re commande
+  ARisque: À risque
+```
+
+### Architecture
+
+```mermaid
+flowchart LR
+  E["👥 Équipe<br/>commercial · ops · direction · admin"] --> UI
+  L["📩 Leads entrants<br/>formulaire · email"] --> API
+  subgraph V["App Next.js sur Vercel"]
+    UI[Interface] --> API["API + règles métier<br/>score · stock · relance"]
+    API --> AG[3 agents IA]
+  end
+  API --> DB[("Supabase Postgres<br/>toutes les données<br/>+ coûts IA")]
+  AG --> LLM[LLM]
+  AG --> DB
+  API -- "après oui humain" --> R["Resend<br/>emails validés"]
+```
+
+> **Note sur la base.** Le rendu initial prévoyait ClickHouse (base en colonnes, agrégations rapides) et Langfuse
+> pour les traces IA. Le code livré utilise **Supabase Postgres** (schéma `ciao_pro`, en ajout seul : jamais
+> d'UPDATE ni de DELETE) : les volumes d'un CRM de 250 comptes ne justifient pas une base analytique, et Postgres
+> simplifie l'hébergement et l'utilisateur en lecture seule de l'analyste. Chaque appel LLM est enregistré dans
+> `agent_actions` (identifiant de trace, modèle, tokens, coût), ce qui permet toujours de croiser coûts IA et ventes
+> (KPI « coût IA par compte signé »).
+
+## 5. Les 3 agents
+
+| Agent | Déclencheur | Ce qu'il fait | Métrique |
+|---|---|---|---|
+| 🎯 Revenue | Un lead écrit | Classe, remplit la fiche, rédige la réponse | Réponse en moins d'1 h |
+| 🔁 Ops | Chaque matin à 8 h | Repère les ruptures à venir, rédige la relance | Taux de 2e commande |
+| 📊 Analyste | Une question de l'équipe | Interroge la base en lecture seule | 9 réponses justes sur 10 |
+
+**Règle d'or : le code calcule (score, prix, quantité), l'IA rédige, un humain valide tout envoi.**
+
+### Parcours type
+
+```mermaid
+sequenceDiagram
+  participant G as Gérant CrossFit
+  participant R as Agent revenue
+  participant C as Commercial
+  participant O as Agent ops
+  participant D as Direction
+  G->>R: « Je veux vendre Ciao au comptoir »
+  R->>C: Fiche remplie + score A + brouillon
+  C->>G: Réponse validée en moins d'1 h
+  G->>C: 1re commande
+  Note over O: J+14 : stock bas détecté
+  O->>C: Relance proposée (quantité calculée)
+  C->>G: Relance validée
+  G->>C: 2e commande ✅
+  D->>D: « Quel CA est à risque cette semaine ? » → Analyste
+```
+
+## 6. Indicateurs suivis chaque semaine
+
+| KPI | Objectif |
+|---|---|
+| Délai médian de 1re réponse | < 1 h |
+| % de leads sans responsable après 24 h | 0 % |
+| Taux de 2e commande | 40 → 60 % |
+| % de comptes sans commande depuis 45 j | en baisse |
+| Coût IA par compte signé | suivi dans `/agents` et le tableau de bord |
+
+## 7. Risques
+
+| Risque | Parade |
+|---|---|
+| Trop peu de canettes vendues par salle | Minimum de commande, livraisons groupées, distributeurs |
+| Mineurs | Exclusion automatique avant le score |
+| Exclusivité concurrente | Commencer par les indépendants, proposer un test |
+| L'IA invente ou envoie seule | Calculs en code, validation humaine, tests à 9/10 |
+| Coûts IA | Budget par run et par jour, coûts enregistrés à chaque appel |
+
+## 8. Stack et livrables
+
+Next.js · Supabase Postgres · Vercel AI SDK (OpenAI ou Anthropic) · Resend · Auth.js · Vitest + Playwright ·
+déployé sur Vercel · développé avec Claude Code.
+
+- 📄 Spec complète : https://claude.ai/artifact/4HJUdSUZ1Gripyf8eknSap
+- 🛠️ [`CLAUDE.md`](CLAUDE.md) : plan de build en 9 phases
+- 🗄️ [`db/schema.sql`](db/schema.sql) : modèle de données
+- 📝 [`docs/usine/ciao-pro/DECISIONS.md`](docs/usine/ciao-pro/DECISIONS.md) : décisions prises en route
+
+_Sources : NielsenIQ via Les Gens d'Internet · Toute la Franchise · La Réclame · The Media Leader · Chief Marketer ·
+BevNET · Oldroyd et al. (HBR 2011) · CNIL · ClickHouse et Langfuse (blog, janvier 2026) · supports du cours CRM for
+Revenue._
+
+---
+
+# Partie technique
 
 ## Démarrer en 5 commandes (sans aucune clé)
 ```bash
 pnpm install                                # dépendances
-pnpm test                                   # tests Vitest (faux client ClickHouse, LLM simulé : aucune base ni clé)
+pnpm test                                   # tests Vitest (faux client de base, LLM simulé : aucune base ni clé)
 pnpm typecheck && pnpm lint && pnpm build   # contrôle de type, lint, build de production
 pnpm e2e                                    # Playwright : build + serveur local, 11 écrans (Chrome installé)
 pnpm dev                                    # http://localhost:3000 — commercial@example.com / demo (ops@, direction@, admin@)
 ```
-Pour brancher ClickHouse, l'IA, Langfuse, Resend et Vercel : suivre [`MISE-EN-ROUTE.md`](MISE-EN-ROUTE.md) (étapes
+Pour brancher Supabase (Postgres), l'IA, Resend et Vercel : suivre [`MISE-EN-ROUTE.md`](MISE-EN-ROUTE.md) (étapes
 dans l'ordre, une commande de vérification par étape). Import de la fixture sans base :
 `pnpm db:import tests/fixtures/leads-fictif.csv --dry-run` (rapport dans `data/import-report.md`).
 
-Sans `.env.local`, `/api/health` répond `{"clickhouse":"absent","langfuse":"absent"}` et les scripts de base
-répondent « CLICKHOUSE_URL manquant » (code 1). Une fois configuré, `/api/health` exécute une vraie requête
-authentifiée (`SELECT 1` sur la base `CLICKHOUSE_DATABASE`) : mauvais mot de passe, base absente ou serveur
-injoignable donnent `"clickhouse":"erreur"` en 503.
+Sans `.env.local`, `/api/health` répond `{"database":"absent"}` et les scripts de base répondent
+« DATABASE_URL manquant » (code 1). Une fois configuré, `/api/health` exécute une vraie requête (`SELECT 1`) :
+mauvais mot de passe ou serveur injoignable donnent `"database":"erreur"` en 503.
 
-## Avec ClickHouse
-Copier `.env.example` en `.env.local`, remplir `CLICKHOUSE_*` (dont `CLICKHOUSE_READONLY_PASSWORD`), puis :
+## Avec Supabase (Postgres)
+Copier `.env.example` en `.env.local`, remplir `DATABASE_URL` (rôle de l'app, propriétaire du schéma `ciao_pro`) et
+`DATABASE_READONLY_URL` (rôle `analyste`, lecture seule), puis :
 ```bash
-pnpm db:migrate     # applique clickhouse/schema.sql (idempotent)
+pnpm db:migrate     # applique db/schema.sql (idempotent)
 pnpm db:seed        # 30 comptes de démo fictifs (n'insère que ce qui manque)
 pnpm db:check       # migrate ×2, seed ×2, contrôle des doublons, exécute chaque requête de lib/queries.ts (OK/KO)
 pnpm db:import data/CiaoEnergy-leads.csv
@@ -35,9 +239,10 @@ pnpm db:import data/CiaoEnergy-leads.csv
 (hash bcrypt) à ajouter au tableau `TEAM_USERS_JSON`. `AUTH_SECRET` est obligatoire en production.
 
 ## Règles techniques
-- ClickHouse : jamais de mise à jour ni de suppression SQL. Toute écriture passe par `lib/clickhouse.ts`
-  (`insertVersion`, `insertEvent`, `updateVersion` qui réécrit la ligne complète, `softDelete`, `selectFinal` qui
-  refuse une table versionnée lue sans `FINAL`).
+- Postgres en ajout seul : jamais d'UPDATE ni de DELETE. Toute écriture passe par `lib/db.ts` (`insertVersion`,
+  `insertEvent`, `updateVersion` qui réécrit la ligne complète, `softDelete`). Les entités sont stockées dans
+  `<table>_versions` ; la vue `<table>` donne la dernière version non supprimée (c'est elle que tout le monde lit).
+  Paramètres SQL : `{nom}` ou `{nom:type}` (ex. `{ids:uuid[]}`), traduits en `$1…` par `lib/db.ts`.
 - Toute requête d'écran ou d'agent est déclarée dans `lib/queries.ts` (vérifiée par `pnpm db:check`).
 - Paramètres métier : `lib/params.ts` (table `parametres`, cache 60 s ; défauts dans `lib/params-defaults.ts`).
 
@@ -54,7 +259,7 @@ pnpm db:import data/CiaoEnergy-leads.csv
   `/releve` (mobile), `/relances`, `/leads` (attribution), `/parametres` (admin ; lecture seule pour la direction).
   Sans base : « Base non configurée », formulaires désactivés.
 - `pnpm test:coverage` : couverture ; `tests/v-rythme.test.ts` compare code et vue sur la démo (ne tourne qu'avec
-  `CLICKHOUSE_URL`).
+  `DATABASE_URL`).
 
 ## Agents revenue et ops, validation humaine (J3)
 Séquence code → LLM → code (`lib/agents/`). Le LLM ne voit jamais de prix et ne décide de rien : il classe, extrait
@@ -79,10 +284,9 @@ et rédige ; le code calcule, contrôle et propose.
   affiche une confirmation (n'écrit rien, résiste aux scanners de liens), seul le POST enregistre l'opposition.
 - **Budgets** — avant chaque appel, coût maximal estimé (entrée/4 + plafond de sortie, tarifs `lib/agents/pricing.ts`,
   hypothèse) comparé à `budget_ia_run_usd` et au cumul du jour + estimation contre `budget_ia_jour_usd` → sinon
-  0 appel et une alerte. Sans `ANTHROPIC_API_KEY` : alerte « IA non configurée », aucune exception.
-- **Traçage** — `instrumentation.ts` branche Langfuse (OpenTelemetry, `@langfuse/otel`) seulement si
-  `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` sont là ; chaque appel LLM = un span « generation » ; `trace_id`,
-  tokens et coût sont écrits dans `agent_actions`.
+  0 appel et une alerte. Sans clé IA (`OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`) : alerte « IA non configurée », aucune exception.
+- **Coûts** — chaque appel LLM reçoit un identifiant (`trace_id`) ; modèle, tokens et coût sont écrits dans
+  `agent_actions` (visible dans `/agents` et le tableau de bord).
 - **Évaluations** — `pnpm eval revenue` / `pnpm eval ops` rejouent les 10 cas de `evals/*.json` (séquence complète,
   base en mémoire, aucun email) avec le vrai modèle : code 0 si ≥ 9/10, 1 sinon, 2 sans clé.
 
@@ -92,9 +296,9 @@ et rédige ; le code calcule, contrôle et propose.
   menée par le code, 8 étapes au plus : à chaque étape le modèle (`MODEL_SMART`) choisit `describe_schema`,
   `run_readonly_sql` ou `repondre`. `lib/agents/tools.ts` garde le SQL **en code** : une seule instruction,
   `SELECT`/`WITH`, aucun mot-clé d'écriture ou de DDL, commentaires refusés, objets de la liste blanche seulement
-  (jointures, sous-requêtes, `IN table`, listes à virgules et fonctions de table contrôlées), `FINAL` exigé sur les
-  tables versionnées, `LIMIT 200` ajouté s'il manque au niveau principal, 200 lignes gardées, délai de 10 s ; la
-  requête passe par l'utilisateur ClickHouse `analyste` (lecture seule). Le tableau affiché est le vrai résultat de
+  (jointures, sous-requêtes, listes à virgules et fonctions de table contrôlées), schémas système et fonctions
+  `pg_*` refusés, `LIMIT 200` ajouté s'il manque au niveau principal, 200 lignes gardées, délai de 10 s ; la
+  requête passe par le rôle Postgres `analyste` (transactions en lecture seule, SELECT sur la liste blanche). Le tableau affiché est le vrai résultat de
   la dernière requête (jamais recopié par le modèle). Budgets vérifiés avant chaque étape ; chaque question est
   écrite dans `agent_actions` (`reponse_analyste`, tokens, coût, trace, latence).
 - **Tableau de bord** — `/dashboard` : KPI de `v_kpi_semaine`, objectif 2027 du trimestre (T1 40 · T2 90 · T3 160 ·
@@ -102,12 +306,12 @@ et rédige ; le code calcule, contrôle et propose.
   relances dues, leads pros sans réponse > 24 h) avec le CA HT à risque, coût IA par compte signé (`lib/data/dashboard.ts`,
   fonctions pures testées).
 - **Agents** — `/agents` : 200 derniers runs (agent, action, statut, tokens, coût, latence quand elle est mesurée,
-  lien « Ouvrir la trace » si `LANGFUSE_BASE_URL` et `LANGFUSE_PROJECT_ID` sont renseignés).
+  modèle).
 - **Mode sombre** — bouton dans l'en-tête ; thème posé avant l'affichage (choix enregistré, sinon celui du système).
 - **Cron** — `vercel.json` : `/api/cron/ops` à `0 7 * * *` (UTC : 8 h à Paris en hiver, 9 h en été).
 - **Évaluations** — `pnpm eval analyste` rejoue `evals/analyste.json` (10 cas, dont « CA à risque cette semaine » et
   « coût IA par compte signé ») contre la vraie base en lecture seule ; code 2 sans clé ou sans base.
 - **Playwright** — `pnpm e2e` : construit l'app, la lance sur le port 3124 avec un admin de test local, puis
   `e2e/smoke.spec.ts` (11 écrans déconnecté → `/login` ; connecté : 11 écrans, titre, 0 erreur console ; mode sombre ;
-  analyste sans clé → message clair) ; `e2e/parcours.spec.ts` (parcours de la démo) est sauté sans `CLICKHOUSE_URL`
-  et `ANTHROPIC_API_KEY`. Contre la prod : `E2E_BASE_URL=https://… E2E_EMAIL=… E2E_PASSWORD=… pnpm e2e`.
+  analyste sans clé → message clair) ; `e2e/parcours.spec.ts` (parcours de la démo) est sauté sans `DATABASE_URL`
+  et clé IA. Contre la prod : `E2E_BASE_URL=https://… E2E_EMAIL=… E2E_PASSWORD=… pnpm e2e`.

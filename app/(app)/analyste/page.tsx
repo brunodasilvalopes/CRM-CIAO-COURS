@@ -10,7 +10,7 @@ export default async function AnalystePage() {
   const ctx = await pageContext("/analyste");
   if (!ctx.allowed) return <AccessDenied />;
   const manque: string[] = [];
-  if (!process.env.CLICKHOUSE_URL || !process.env.CLICKHOUSE_READONLY_PASSWORD) manque.push("la base en lecture seule (CLICKHOUSE_URL, CLICKHOUSE_READONLY_PASSWORD)");
+  if (!process.env.DATABASE_URL || !process.env.DATABASE_READONLY_URL) manque.push("la base en lecture seule (DATABASE_URL, DATABASE_READONLY_URL)");
   if (!process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) manque.push("la clé IA (OPENAI_API_KEY)");
   return (
     <div className="flex flex-col gap-4">

@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { insertEvent, insertVersion, type DbClient } from "@/lib/clickhouse";
+import { insertEvent, insertVersion, type DbClient } from "@/lib/db";
 import { parsePayload } from "@/lib/agents/actions";
 import { opsViolations } from "@/lib/agents/guards";
 import type { Llm } from "@/lib/agents/llm";

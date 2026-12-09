@@ -1,9 +1,9 @@
 /**
- * Paramètres métier (table `parametres`, lue avec FINAL, cache 60 s). Sans base : valeurs par défaut.
+ * Paramètres métier (vue `parametres` = dernière version, cache 60 s). Sans base : valeurs par défaut.
  * Toute valeur réglable vit ici, jamais en dur dans le code.
  */
 import { z } from "zod";
-import { selectFinal, type DbClient } from "./clickhouse";
+import { select, type DbClient } from "./db";
 import { PARAM_DEFAULTS, type ParamKey } from "./params-defaults";
 
 const num = z.coerce.number().refine(Number.isFinite);
@@ -40,7 +40,7 @@ export type ParamValues = { [K in ParamKey]: z.infer<(typeof SCHEMAS)[K]> };
 export type Params = {
   values: ParamValues;
   hypothese: Record<ParamKey, boolean>;
-  /** « base » si au moins une valeur vient de ClickHouse. */
+  /** « base » si au moins une valeur vient de la base. */
   source: "base" | "defauts";
   /** Clés dont la valeur en base est illisible (le défaut est utilisé). */
   invalid: ParamKey[];
@@ -103,12 +103,12 @@ export function clearParamsCache(): void {
   cache = null;
 }
 
-/** Paramètres courants : base (FINAL, cache 60 s) ou défauts si la base n'est pas configurée. */
+/** Paramètres courants : base (cache 60 s) ou défauts si la base n'est pas configurée. */
 export async function getParams(client: DbClient | null, now: () => number = Date.now): Promise<Params> {
   if (!client) return parseParams([]);
   const t = now();
   if (cache && t - cache.at < TTL_MS) return cache.params;
-  const rows = await selectFinal<ParamDbRow>(client, "SELECT cle, valeur, hypothese FROM ciao_pro.parametres FINAL");
+  const rows = await select<ParamDbRow>(client, "SELECT cle, valeur, hypothese FROM ciao_pro.parametres");
   const params = parseParams(rows);
   cache = { at: t, params };
   return params;

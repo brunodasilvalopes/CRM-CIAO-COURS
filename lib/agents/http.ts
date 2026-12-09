@@ -4,7 +4,7 @@
  * Règle : jamais de 500 brut — une erreur imprévue devient un JSON explicite (503).
  */
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { insertEvent, updateVersion, type DbClient } from "../clickhouse";
+import { insertEvent, updateVersion, type DbClient } from "../db";
 import { DB_MISSING, type SessionLike } from "../data/comptes";
 import { mapContact, str } from "../data/rows";
 import { verifyOppositionToken } from "../email";

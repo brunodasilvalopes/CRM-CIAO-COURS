@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/clickhouse";
+import { db } from "@/lib/db";
 import { decisionPost } from "@/lib/agents/http";
 
 export const dynamic = "force-dynamic";

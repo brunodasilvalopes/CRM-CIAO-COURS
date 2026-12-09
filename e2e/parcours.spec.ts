@@ -1,16 +1,16 @@
 /**
  * Parcours de la démo de soutenance, contre une app branchée sur une vraie base de démo et une vraie clé IA :
  * lead CrossFit → réponse validée → 1re commande → relevé → relance de l'agent ops → analyste.
- * Sauté sans CLICKHOUSE_URL et ANTHROPIC_API_KEY (prérequis P2/P3) ; le cron demande aussi CRON_SECRET.
+ * Sauté sans DATABASE_URL et clé IA (prérequis P2/P3) ; le cron demande aussi CRON_SECRET.
  * L'envoi d'email est simulé sans RESEND_API_KEY (« envoi simulé »).
  */
 import { expect, test } from "@playwright/test";
 import { login } from "./helpers";
 
-const ready = !!process.env.CLICKHOUSE_URL && !!process.env.ANTHROPIC_API_KEY;
+const ready = !!process.env.DATABASE_URL && !!(process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY);
 
 test.describe("parcours démo", () => {
-  test.skip(!ready, "Parcours réel : CLICKHOUSE_URL et ANTHROPIC_API_KEY requis (prérequis P2/P3).");
+  test.skip(!ready, "Parcours réel : DATABASE_URL et clé IA requis (prérequis P2/P3).");
 
   test("lead → réponse validée → commande → relevé → relance → analyste, sans erreur console", async ({ page, request }) => {
     test.setTimeout(240_000);

@@ -7,33 +7,30 @@ Ce fichier = le *comment*. En cas de conflit, ce fichier gagne pour la technique
 ## Mission
 Construire un CRM web, déployé, utilisable par chaque rôle (commercial, ops, direction, admin), qui répond à :
 **qui appeler aujourd'hui, et quoi lui dire, pour signer ou faire recommander ?**
-Comptes = salles de sport et lieux 18–34 ans clients pros de Ciao Energy. Trois agents (revenue, ops, analyste), données dans ClickHouse, coûts IA dans Langfuse.
+Comptes = salles de sport et lieux 18–34 ans clients pros de Ciao Energy. Trois agents (revenue, ops, analyste), données dans Supabase Postgres, coûts IA dans `agent_actions`.
 
 ## Règles non négociables
 1. **Le code calcule, le LLM rédige.** Score, exclusions, prix, quantités, dates de relance, éligibilité : TypeScript testé (`lib/rules/`). Le LLM classe, extrait, rédige, écrit du SQL en lecture seule. Jamais l'inverse.
 2. **Oui humain obligatoire** avant tout email envoyé, tout prix/quantité proposé, tout passage en statut `perdu`. Un agent crée une ligne `agent_actions` en `proposee` ; seul un clic « Valider » la passe en `validee` puis `envoyee`.
 3. **Opposition RGPD** : si tous les contacts d'un compte sont `opposition = true`, aucun agent n'est appelé pour ce compte (vérifié en code, avant le LLM). Chaque email contient un lien d'opposition ajouté par le code.
-4. **ClickHouse : jamais d'UPDATE/DELETE.** Insérer une nouvelle version (`version = Date.now()`), lire avec `FINAL`. Suppression = nouvelle version avec `is_deleted = 1`.
+4. **Postgres en ajout seul : jamais d'UPDATE/DELETE.** Une modification insère la ligne complète dans `<table>_versions` (`version = Date.now()`) ; on lit la vue `<table>` (dernière version non supprimée). Suppression = nouvelle version avec `is_deleted = 1`. Toujours via `lib/db.ts`.
 5. **Ship-first** : la phase 0 déploie un squelette en prod. Chaque phase se termine déployée, commitée, critère vérifié. Ne pas commencer la phase N+1 avant que le critère de N soit vrai.
-6. **UI en français**, code/identifiants en anglais sauf noms de tables et colonnes (français, déjà fixés dans `clickhouse/schema.sql`). Montants en € HT ; tout paramètre `hypothese = true` est affiché avec un badge « hypothèse ».
+6. **UI en français**, code/identifiants en anglais sauf noms de tables et colonnes (français, déjà fixés dans `db/schema.sql`). Montants en € HT ; tout paramètre `hypothese = true` est affiché avec un badge « hypothèse ».
 7. Aucune donnée sur les adhérents des salles. Aucune vraie personne dans les données de démo.
-8. Chaque appel LLM est tracé dans Langfuse ; le `trace_id`, les tokens et le coût sont écrits dans `agent_actions`.
+8. Chaque appel LLM est enregistré dans `agent_actions` : `trace_id` (identifiant généré par l'app), modèle, tokens et coût.
 
 ## Stack
 - Next.js (App Router) + TypeScript strict + Tailwind + shadcn/ui + Recharts + lucide-react
-- ClickHouse Cloud via `@clickhouse/client` (pool unique dans `lib/clickhouse.ts`, deux clients : `ch` lecture/écriture, `chReadonly` utilisateur `analyste`)
-- Agents : Vercel AI SDK (`ai`) + Zod (sorties structurées), fournisseur configurable (Anthropic par défaut)
-- Langfuse via OpenTelemetry (`@langfuse/otel` + télémétrie du AI SDK). **Vérifie la doc Langfuse à jour avant d'implémenter**, l'API des SDK évolue.
+- Supabase Postgres (schéma `ciao_pro`, non exposé par l'API Supabase) via `postgres` (porsager) : pool unique dans `lib/db.ts`, `prepare: false` (pooler Supavisor), deux clients : `db()` lecture/écriture, `dbReadonly()` rôle `analyste` (lecture seule, 10 s)
+- Agents : Vercel AI SDK (`ai`) + Zod (sorties structurées), fournisseur configurable (OpenAI ou Anthropic)
 - Emails : Resend. Auth : Auth.js (credentials) avec utilisateurs dans `TEAM_USERS_JSON` (mots de passe bcrypt). Cron : Vercel Cron.
 - Tests : Vitest (règles, outils d'agents), Playwright (parcours démo). Gestionnaire : pnpm. Déploiement : Vercel.
 
-## Variables d'environnement (`.env.example` à créer)
+## Variables d'environnement (`.env.example`)
 ```
-CLICKHOUSE_URL=            CLICKHOUSE_USER=            CLICKHOUSE_PASSWORD=
-CLICKHOUSE_READONLY_USER=analyste                      CLICKHOUSE_READONLY_PASSWORD=
-CLICKHOUSE_DATABASE=ciao_pro
-LANGFUSE_PUBLIC_KEY=       LANGFUSE_SECRET_KEY=        LANGFUSE_BASE_URL=
-ANTHROPIC_API_KEY=
+DATABASE_URL=              # rôle de l'app (propriétaire du schéma ciao_pro), pooler port 6543
+DATABASE_READONLY_URL=     # rôle analyste (lecture seule)
+OPENAI_API_KEY=            ANTHROPIC_API_KEY=
 MODEL_FAST=anthropic:claude-haiku-5-5                  # revenue + ops
 MODEL_SMART=anthropic:claude-sonnet-5-5                # analyste
 RESEND_API_KEY=            EMAIL_FROM=                 APP_URL=
@@ -50,13 +47,13 @@ app/
   api/health/  api/leads/  api/actions/[id]/valider/  api/actions/[id]/rejeter/
       api/cron/ops/  api/analyste/  api/opposition/[token]/
 lib/
-  clickhouse.ts          # clients + helpers insertVersion(), selectFinal()
+  db.ts                  # clients Postgres + helpers insertVersion(), insertEvent(), updateVersion(), select()
   params.ts              # lecture des paramètres (cache 60 s)
   rules/score.ts  rules/stock.ts  rules/relance.ts  rules/exclusions.ts  rules/quality.ts
   agents/revenue.ts  agents/ops.ts  agents/analyste.ts  agents/tools.ts  agents/prompts.ts
-  langfuse.ts  email.ts  auth.ts  roles.ts
+  email.ts  auth.ts  roles.ts
 components/              # shadcn + composants métier (ActionCard, ScoreBadge, StatusBadge, StockGauge…)
-clickhouse/schema.sql  clickhouse/migrate.ts
+db/schema.sql  db/migrate.ts
 scripts/import-leads.ts  scripts/seed-demo.ts
 evals/revenue.json  evals/ops.json  evals/analyste.json  evals/run.ts
 tests/
@@ -64,10 +61,10 @@ data/                    # CiaoEnergy-leads.csv — dans .gitignore (contient de
 ```
 
 ## Commandes
-`pnpm dev` · `pnpm db:migrate` (applique schema.sql, idempotent) · `pnpm db:seed` (démo) · `pnpm db:import data/CiaoEnergy-leads.csv` · `pnpm test` · `pnpm e2e` · `pnpm eval [revenue|ops|analyste]` · `pnpm lint` · `pnpm typecheck`
+`pnpm dev` · `pnpm db:migrate` (applique db/schema.sql, idempotent) · `pnpm db:seed` (démo) · `pnpm db:check` · `pnpm db:import data/CiaoEnergy-leads.csv` · `pnpm test` · `pnpm e2e` · `pnpm eval [revenue|ops|analyste]` · `pnpm lint` · `pnpm typecheck`
 
 ## Données
-Le DDL fait foi : `clickhouse/schema.sql` (tables `comptes`, `contacts`, `leads_entrants`, `commandes`, `releves`, `activites`, `agent_actions`, `parametres` ; vues `v_comptes`, `v_rythme`, `v_relances`, `v_kpi_semaine` ; utilisateur `analyste` en lecture seule). Toute valeur métier réglable vit dans `parametres` (prix pro, minimum, délai de livraison, poids du score…), jamais en dur.
+Le DDL fait foi : `db/schema.sql` (entités `comptes`, `contacts`, `leads_entrants`, `commandes`, `agent_actions`, `parametres` = tables `*_versions` + vue de dernière version du même nom ; événements `releves`, `activites` ; vues `v_comptes`, `v_rythme`, `v_relances`, `v_kpi_semaine` ; rôle `analyste` en lecture seule sur la liste blanche). Requêtes paramétrées `{nom}` / `{nom:type}`. Toute valeur métier réglable vit dans `parametres` (prix pro, minimum, délai de livraison, poids du score…), jamais en dur.
 
 ## Règles métier (à implémenter dans `lib/rules/`, avec tests)
 **Exclusions** (avant le score) : `mineurs = true` → `mineurs` ; `exclusivite` non nulle → `exclusivite` ; `point_de_vente = 'aucun'` → `pas_de_point_de_vente`. Un compte exclu n'a ni score ni brouillon commercial.
@@ -101,7 +98,7 @@ Le DDL fait foi : `clickhouse/schema.sql` (tables `comptes`, `contacts`, `leads_
 | /leads | Leads entrants, catégorie, délai de réponse, responsable | Attribuer |
 | /dashboard | KPI `v_kpi_semaine`, objectifs 2027 (T1 40 · T2 90 · T3 160 · T4 250 comptes ; 2e commande 40→60 %), fuites de revenu, coût IA par compte signé | Ouvrir l'analyste |
 | /analyste | Chat ; chaque réponse montre le SQL exécuté et un petit graphique si pertinent | Copier / exporter CSV |
-| /agents | Runs : agent, statut, coût, latence, lien trace Langfuse | Ouvrir la trace |
+| /agents | Runs : agent, statut, modèle, tokens, coût, latence | Filtrer / lire |
 | /parametres | Grille, minimum, délais, poids du score, badge hypothèse, import CSV, historique des versions | Sauvegarder |
 
 UX : une action principale par écran au même endroit ; chaque brouillon affiche son « pourquoi » (score, jours de stock, champs extraits et leur source) ; couleurs de statut (vert recommande, orange à risque, rouge perdu, gris le reste) ; badges A/B/C ; écrans vides qui proposent la prochaine action ; mobile d'abord pour /releve ; mode sombre ; aucun écran sans état de chargement et d'erreur.
@@ -145,20 +142,20 @@ Schéma : `{ objet, corps }`.
 `MODEL_SMART`, boucle d'outils (max 8 étapes) : `describe_schema()` renvoie colonnes et descriptions des objets autorisés ; `run_readonly_sql(sql)` passe par `chReadonly`, refuse tout ce qui n'est pas un `SELECT`/`WITH` sur la liste blanche (`v_comptes, v_rythme, v_relances, v_kpi_semaine, commandes, releves, activites, agent_actions, parametres, leads_entrants`), ajoute `LIMIT 200` si absent, timeout 10 s.
 Prompt système :
 ```
-Tu réponds aux questions de l'équipe Ciao Pro à partir de la base ClickHouse ciao_pro.
-Commence par describe_schema si tu ne connais pas les colonnes. Enchaîne plusieurs requêtes si nécessaire. Lis toujours les tables versionnées avec FINAL.
+Tu réponds aux questions de l'équipe Ciao Pro à partir de la base Postgres (Supabase), schéma ciao_pro.
+Commence par describe_schema si tu ne connais pas les colonnes. Enchaîne plusieurs requêtes si nécessaire. Écris du SQL Postgres ; les tables donnent déjà l'état courant de chaque ligne.
 Si la donnée n'existe pas, dis-le ; n'invente jamais un chiffre. Tout chiffre de ta réponse doit venir d'une requête run_readonly_sql exécutée avec succès dans cette conversation : sinon, exécute-la d'abord.
 Réponds en français : la réponse en 1 à 3 phrases, puis un tableau si utile. Les montants sont en € HT ; signale « hypothèse » quand ils dépendent d'un paramètre dont hypothese = true.
 ```
 Sortie : `{ reponse, tableau?: {colonnes, lignes}, graphique?: {type: 'bar'|'line', x, y}, requetes: string[] }`.
 
 ### Évaluations
-10 cas par agent dans `evals/*.json` (copiés du doc, section « Cas de test »), poussés comme datasets Langfuse, rejoués par `pnpm eval`. Seuil : 9/10 par agent avant de passer à la phase suivante et à chaque modification de prompt. Prompts versionnés dans Langfuse prompt management (repli sur `lib/agents/prompts.ts` si Langfuse est indisponible).
+10 cas par agent dans `evals/*.json` (copiés du doc, section « Cas de test »), rejoués par `pnpm eval`. Seuil : 9/10 par agent avant de passer à la phase suivante et à chaque modification de prompt. Prompts dans `lib/agents/prompts.ts` (identiques à ce fichier, vérifié par un test).
 
 ## Plan de build — cocher au fur et à mesure
-- [x] **Phase 0 — Socle** : init Next.js/TS/Tailwind/shadcn, `lib/clickhouse.ts`, `/api/health` (ping ClickHouse + Langfuse), login Auth.js, layout avec navigation par rôle, déploiement Vercel.
-  *Fini quand* : l'URL de prod affiche le login et `/api/health` renvoie `{"clickhouse":"ok","langfuse":"ok"}`.
-  *État* : Socle construit (Next 16, Auth.js, rôles, /api/health honnête) — prouvé sans clés, reste P2/P3/P4 (ClickHouse, Langfuse, déploiement Vercel).
+- [x] **Phase 0 — Socle** : init Next.js/TS/Tailwind/shadcn, `lib/db.ts`, `/api/health` (ping Postgres), login Auth.js, layout avec navigation par rôle, déploiement Vercel.
+  *Fini quand* : l'URL de prod affiche le login et `/api/health` renvoie `{"database":"ok"}`.
+  *État* : Socle construit (Next 16, Auth.js, rôles, /api/health honnête) — prouvé sans clés, base passée de ClickHouse à Supabase Postgres (Langfuse retiré) ; reste P4 (déploiement Vercel).
 - [x] **Phase 1 — Données** : `pnpm db:migrate`, `scripts/import-leads.ts` (garde les 15 pros, marque les 5 emails invalides, rejette les 10 jetables, fusionne le doublon, signale 5 sources vides et 2 villes incohérentes, n'importe pas la colonne goûts ; écrit `data/import-report.md`), `scripts/seed-demo.ts` (30 comptes fictifs, 3 mois de commandes/relevés/activités, cas variés : à risque, en rupture, sans relevé, opposé, perdu).
   *Fini quand* : migrate + seed passent deux fois de suite sans doublon, et le rapport d'import est juste.
   *État* : migrate/seed/import écrits et testés sur faux client et fixture — prouvé sans clés, reste P2/P3/P4 (`pnpm db:check` sur la vraie base, P5 facultatif).
@@ -177,15 +174,15 @@ Sortie : `{ reponse, tableau?: {colonnes, lignes}, graphique?: {type: 'bar'|'lin
 - [x] **Phase 6 — Analyste + tableau de bord** : /analyste, /dashboard (KPI, objectifs 2027, fuites de revenu).
   *Fini quand* : `pnpm eval analyste` ≥ 9/10, dont « quel CA est à risque cette semaine ? » et « coût IA par compte signé ».
   *État* : Analyste (SQL gardé en code), /analyste, /dashboard — prouvé sans clés (LLM simulé 10/10), reste P2/P3/P4 (`pnpm eval analyste`).
-- [x] **Phase 7 — Coûts et observabilité** : traces Langfuse sur 100 % des appels, `trace_id`/tokens/coût dans `agent_actions`, /agents, budgets actifs.
-  *Fini quand* : chaque action d'agent ouvre sa trace Langfuse et le KPI coût IA par compte signé s'affiche.
-  *État* : Traces Langfuse par appel, tokens/coût dans agent_actions, /agents, budgets — prouvé sans clés, reste P2/P3/P4 (traces réelles).
+- [x] **Phase 7 — Coûts et observabilité** : 100 % des appels LLM enregistrés (`trace_id`/modèle/tokens/coût dans `agent_actions`), /agents, budgets actifs.
+  *Fini quand* : chaque action d'agent affiche modèle, tokens et coût dans /agents et le KPI coût IA par compte signé s'affiche.
+  *État* : tokens/coût dans agent_actions, /agents, budgets (Langfuse retiré au passage à Supabase).
 - [x] **Phase 8 — Finition et démo** : responsive, mode sombre, états vides/chargement/erreur, README (setup en 5 commandes), test Playwright du parcours démo.
   *Fini quand* : le parcours lead → réponse validée → 1re commande → relevé → relance → 2e commande passe en prod, sans erreur console.
   *État* : Mode sombre, états vides/chargement/erreur, README, MISE-EN-ROUTE.md, Playwright smoke vert — prouvé sans clés, reste P2/P3/P4 (parcours en prod).
 
 ## Démo de soutenance (5 min)
-Un gérant CrossFit écrit via le formulaire → l'agent revenue propose la réponse → validation en un clic → commande → relevé 14 jours plus tard → relance de l'agent ops → le CEO demande à l'analyste « combien de CA est à risque cette semaine ? » → on ouvre la trace et le coût dans Langfuse.
+Un gérant CrossFit écrit via le formulaire → l'agent revenue propose la réponse → validation en un clic → commande → relevé 14 jours plus tard → relance de l'agent ops → le CEO demande à l'analyste « combien de CA est à risque cette semaine ? » → on montre le run et son coût dans /agents.
 
 ## Définition de « fini » (toute tâche)
 Typecheck + lint + tests verts · déployé sur Vercel · aucun secret dans le code · états vide/chargement/erreur gérés · texte UI en français · checkbox de la phase cochée dans ce fichier avec une ligne de résumé.

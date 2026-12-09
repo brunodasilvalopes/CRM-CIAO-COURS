@@ -2,7 +2,7 @@
  * Tableau de bord : KPI de v_kpi_semaine, objectifs 2027, fuites de revenu, coût IA par compte signé.
  * Tout est calculé en code (fonctions pures testées) à partir des lectures existantes.
  */
-import type { DbClient, Row } from "../clickhouse";
+import type { DbClient, Row } from "../db";
 import { getParams } from "../params";
 import { run } from "../queries";
 import { parisDay } from "../rules/dates";

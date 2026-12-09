@@ -1,24 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { langfuseTraceUrl, mapRun, statsByAgent } from "@/lib/data/agents";
+import { mapRun, statsByAgent } from "@/lib/data/agents";
 
 const TRACE = "0af7651916cd43dd8448eb211c80319c";
-
-describe("langfuseTraceUrl", () => {
-  it("construit le lien projet/traces quand tout est configuré", () => {
-    expect(langfuseTraceUrl(TRACE, { LANGFUSE_BASE_URL: "https://cloud.langfuse.com/", LANGFUSE_PROJECT_ID: "p1" })).toBe(
-      `https://cloud.langfuse.com/project/p1/traces/${TRACE}`,
-    );
-  });
-  it.each([
-    ["", { LANGFUSE_BASE_URL: "https://x", LANGFUSE_PROJECT_ID: "p" }],
-    [TRACE, { LANGFUSE_BASE_URL: "", LANGFUSE_PROJECT_ID: "p" }],
-    [TRACE, { LANGFUSE_BASE_URL: "https://x" }],
-    [TRACE, { LANGFUSE_BASE_URL: "javascript:alert(1)", LANGFUSE_PROJECT_ID: "p" }],
-    ["trace-simulee", { LANGFUSE_BASE_URL: "https://x", LANGFUSE_PROJECT_ID: "p" }],
-  ])("pas de lien si une pièce manque ou est invalide (%s)", (t, env) => {
-    expect(langfuseTraceUrl(t, env)).toBeNull();
-  });
-});
 
 describe("mapRun / statsByAgent", () => {
   it("lit titre et latence du payload ; latence absente → null", () => {

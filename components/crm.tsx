@@ -69,7 +69,7 @@ export function DbMissing() {
         <CardDescription>Les données ne peuvent pas être lues ni écrites : les formulaires sont désactivés.</CardDescription>
       </CardHeader>
       <CardContent className="text-sm text-muted-foreground">
-        Renseignez les variables <code className="rounded bg-muted px-1">CLICKHOUSE_*</code> dans <code className="rounded bg-muted px-1">.env.local</code>,
+        Renseignez <code className="rounded bg-muted px-1">DATABASE_URL</code> et <code className="rounded bg-muted px-1">DATABASE_READONLY_URL</code> dans <code className="rounded bg-muted px-1">.env.local</code>,
         puis lancez <code className="rounded bg-muted px-1">pnpm db:migrate</code> et <code className="rounded bg-muted px-1">pnpm db:seed</code>.
       </CardContent>
     </Card>

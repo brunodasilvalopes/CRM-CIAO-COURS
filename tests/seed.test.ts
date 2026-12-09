@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TABLES, type TableName } from "@/lib/clickhouse";
+import { TABLES, type TableName } from "@/lib/db";
 import { buildDemoData, runSeed, seedDemo, uuidv5 } from "@/scripts/seed-demo";
 import { FakeClient } from "./helpers/fake-client";
 
@@ -176,6 +176,6 @@ describe("seedDemo", () => {
   it("runSeed sans base : code 1", async () => {
     const errs: string[] = [];
     expect(await runSeed({}, { log: () => {}, error: (m) => errs.push(m) })).toBe(1);
-    expect(errs.join()).toMatch(/CLICKHOUSE_URL manquant/);
+    expect(errs.join()).toMatch(/DATABASE_URL manquant/);
   });
 });

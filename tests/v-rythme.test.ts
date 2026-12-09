@@ -1,19 +1,19 @@
 /**
  * Égalité code ↔ vue v_rythme sur la démo (`pnpm db:seed`). Ne tourne qu'avec une vraie base
- * (CLICKHOUSE_URL dans l'environnement ou .env.local) : prérequis P2.
+ * (DATABASE_URL dans l'environnement ou .env.local) : prérequis P2.
  * Les comptes en alerte (2 relevés incohérents le même jour) sont exclus : le code refuse de calculer, la vue calcule.
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { getClient } from "@/lib/clickhouse";
+import { getClient } from "@/lib/db";
 import { compact, mapCommande, mapReleve, str } from "@/lib/data/rows";
 import { getParams } from "@/lib/params";
 import { run } from "@/lib/queries";
 import { toDate } from "@/lib/rules/dates";
 import { computeRythme } from "@/lib/rules/stock";
 
-if (!process.env.CLICKHOUSE_URL && existsSync(".env.local")) process.loadEnvFile(".env.local");
-const hasDb = !!process.env.CLICKHOUSE_URL;
+if (!process.env.DATABASE_URL && existsSync(".env.local")) process.loadEnvFile(".env.local");
+const hasDb = !!process.env.DATABASE_URL;
 
 describe("v_rythme = lib/rules/stock.ts", () => {
   it.skipIf(!hasDb)("mêmes jours, rythme, jours de stock et date de relance pour chaque compte (alertes exclues)", async () => {

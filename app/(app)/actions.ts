@@ -6,7 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { formToObject, toActionState, type ActionState } from "@/lib/action-state";
-import { db } from "@/lib/clickhouse";
+import { db } from "@/lib/db";
 import { handleLead } from "@/lib/agents/revenue";
 import { can, isRole } from "@/lib/roles";
 import {

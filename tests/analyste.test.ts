@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { insertVersion } from "@/lib/clickhouse";
+import { insertVersion } from "@/lib/db";
 import { ANALYSTE_MAX_STEPS, askAnalyste, type AnalysteStep } from "@/lib/agents/analyste";
 import { analystePost } from "@/lib/agents/http";
 import { LLM_MISSING, LlmCallError, type Llm } from "@/lib/agents/llm";
@@ -42,7 +42,7 @@ describe("askAnalyste — garde-fous avant le LLM", () => {
     const f = fakeLlm(step({}));
     const r = await askAnalyste({ question: "Combien de comptes ?" }, { client: new MemoryClient(), readonly: null, llm: f.llm, now: () => NOW });
     expect(r).toMatchObject({ ok: false, status: 503 });
-    expect(!r.ok && r.error).toMatch(/lecture seule|CLICKHOUSE_READONLY_PASSWORD/);
+    expect(!r.ok && r.error).toMatch(/lecture seule|DATABASE_READONLY_URL/);
     expect(f.calls).toHaveLength(0);
   });
 
@@ -81,7 +81,7 @@ describe("askAnalyste — boucle d'outils", () => {
     ]);
     const f = script(
       [
-        step({ action: "run_readonly_sql", sql: "SELECT nom, sum(montant_ht) AS ca FROM commandes FINAL GROUP BY nom" }),
+        step({ action: "run_readonly_sql", sql: "SELECT nom, sum(montant_ht) AS ca FROM commandes GROUP BY nom" }),
         step({ action: "repondre", reponse: "Deux comptes portent 200,50 € HT.", graphique: { type: "bar", x: "nom", y: "ca" } }),
       ],
       { tokensIn: 1000, tokensOut: 100, costUsd: 0.004 },
@@ -95,7 +95,7 @@ describe("askAnalyste — boucle d'outils", () => {
       etapes: 2,
       incomplet: false,
     });
-    expect(r.ok && r.requetes).toEqual(["SELECT nom, sum(montant_ht) AS ca FROM commandes FINAL GROUP BY nom LIMIT 200"]);
+    expect(r.ok && r.requetes).toEqual(["SELECT nom, sum(montant_ht) AS ca FROM commandes GROUP BY nom LIMIT 200"]);
     expect(ro.queries[0].query).toMatch(/LIMIT 200$/);
     // le résultat de la requête est renvoyé au modèle à l'étape suivante
     expect(f.calls[1].prompt).toContain("Salle Fictive A");

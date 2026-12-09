@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TABLES, updateVersion } from "@/lib/clickhouse";
+import { TABLES, updateVersion } from "@/lib/db";
 import { decideAction } from "@/lib/agents/actions";
 import { cronAuthorized, cronOpsGet, decisionPost, leadsPost, oppositionGet, oppositionPost } from "@/lib/agents/http";
 import { ANALYSTE_SYSTEM, OPS_SYSTEM, REVENUE_SYSTEM } from "@/lib/agents/prompts";
@@ -105,7 +105,7 @@ describe("validation humaine", () => {
   it("lead sur un compte existant : le contact n'est créé qu'au « Valider » humain, puis l'email part avec son lien d'opposition", async () => {
     const c = new MemoryClient();
     const compteId = "11111111-2222-4333-8444-555555555555";
-    await (await import("@/lib/clickhouse")).insertVersion(c, "comptes", [{
+    await (await import("@/lib/db")).insertVersion(c, "comptes", [{
       id: compteId, nom: "Salle Fictive", segment: "crossfit", structure: "independante", ville: "Lyon", code_postal: "", zone: "",
       adherents_estimes: 400, public_18_34: true, mineurs: false, point_de_vente: "comptoir", exclusivite: null, prix_revente: null,
       statut: "qualifie", raison_perte: null, exclusion: null, responsable: null, score_profil: 0, score_signaux: 0, source: "test",
@@ -136,7 +136,7 @@ describe("validation humaine", () => {
   it("contact à créer dont l'email s'est opposé entre-temps → 409, pas d'envoi ni de nouveau contact", async () => {
     const c = new MemoryClient();
     const compteId = "11111111-2222-4333-8444-555555555556";
-    const { insertVersion } = await import("@/lib/clickhouse");
+    const { insertVersion } = await import("@/lib/db");
     await insertVersion(c, "comptes", [{
       id: compteId, nom: "Salle Bis", segment: "crossfit", structure: "independante", ville: "Lyon", code_postal: "", zone: "",
       adherents_estimes: 400, public_18_34: true, mineurs: false, point_de_vente: "comptoir", exclusivite: null, prix_revente: null,
@@ -253,7 +253,7 @@ describe("cron et routes", () => {
     expect(noDb.status).toBe(503);
     expect((await noDb.json()).error).toContain("Base non configurée");
     const broken = new MemoryClient();
-    broken.insert = async () => { throw new Error("ClickHouse injoignable"); };
+    broken.insert = async () => { throw new Error("Base injoignable"); };
     const r = await leadsPost(req(LEAD_CROSSFIT), broken, { llm: null });
     expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ ok: false });
