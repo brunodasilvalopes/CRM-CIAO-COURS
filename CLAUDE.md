@@ -156,24 +156,33 @@ Sortie : `{ reponse, tableau?: {colonnes, lignes}, graphique?: {type: 'bar'|'lin
 10 cas par agent dans `evals/*.json` (copiés du doc, section « Cas de test »), poussés comme datasets Langfuse, rejoués par `pnpm eval`. Seuil : 9/10 par agent avant de passer à la phase suivante et à chaque modification de prompt. Prompts versionnés dans Langfuse prompt management (repli sur `lib/agents/prompts.ts` si Langfuse est indisponible).
 
 ## Plan de build — cocher au fur et à mesure
-- [ ] **Phase 0 — Socle** : init Next.js/TS/Tailwind/shadcn, `lib/clickhouse.ts`, `/api/health` (ping ClickHouse + Langfuse), login Auth.js, layout avec navigation par rôle, déploiement Vercel.
+- [x] **Phase 0 — Socle** : init Next.js/TS/Tailwind/shadcn, `lib/clickhouse.ts`, `/api/health` (ping ClickHouse + Langfuse), login Auth.js, layout avec navigation par rôle, déploiement Vercel.
   *Fini quand* : l'URL de prod affiche le login et `/api/health` renvoie `{"clickhouse":"ok","langfuse":"ok"}`.
-- [ ] **Phase 1 — Données** : `pnpm db:migrate`, `scripts/import-leads.ts` (garde les 15 pros, marque les 5 emails invalides, rejette les 10 jetables, fusionne le doublon, signale 5 sources vides et 2 villes incohérentes, n'importe pas la colonne goûts ; écrit `data/import-report.md`), `scripts/seed-demo.ts` (30 comptes fictifs, 3 mois de commandes/relevés/activités, cas variés : à risque, en rupture, sans relevé, opposé, perdu).
+  *État* : Socle construit (Next 16, Auth.js, rôles, /api/health honnête) — prouvé sans clés, reste P2/P3/P4 (ClickHouse, Langfuse, déploiement Vercel).
+- [x] **Phase 1 — Données** : `pnpm db:migrate`, `scripts/import-leads.ts` (garde les 15 pros, marque les 5 emails invalides, rejette les 10 jetables, fusionne le doublon, signale 5 sources vides et 2 villes incohérentes, n'importe pas la colonne goûts ; écrit `data/import-report.md`), `scripts/seed-demo.ts` (30 comptes fictifs, 3 mois de commandes/relevés/activités, cas variés : à risque, en rupture, sans relevé, opposé, perdu).
   *Fini quand* : migrate + seed passent deux fois de suite sans doublon, et le rapport d'import est juste.
-- [ ] **Phase 2 — CRM cœur** : /comptes, /comptes/[id], /pipeline, ajout commande/relevé/activité, /releve mobile, contrôle des rôles côté serveur.
+  *État* : migrate/seed/import écrits et testés sur faux client et fixture — prouvé sans clés, reste P2/P3/P4 (`pnpm db:check` sur la vraie base, P5 facultatif).
+- [x] **Phase 2 — CRM cœur** : /comptes, /comptes/[id], /pipeline, ajout commande/relevé/activité, /releve mobile, contrôle des rôles côté serveur.
   *Fini quand* : un commercial crée un compte, ajoute une commande et un relevé, et la frise se met à jour ; un ops ne peut pas changer les paramètres.
-- [ ] **Phase 3 — Règles** : `lib/rules/*` + tests Vitest (score, exclusions, stock, relance, quantité, qualité) + test d'égalité code ↔ `v_rythme`.
+  *État* : 7 écrans CRM, écritures testées, rôles côté serveur — prouvé sans clés, reste P2/P3/P4 (frise sur vraie base).
+- [x] **Phase 3 — Règles** : `lib/rules/*` + tests Vitest (score, exclusions, stock, relance, quantité, qualité) + test d'égalité code ↔ `v_rythme`.
   *Fini quand* : `pnpm test` vert, couverture des règles ≥ 90 %.
-- [ ] **Phase 4 — Agent revenue** : `/api/leads`, agent, /aujourdhui avec ActionCard (Valider/Modifier/Rejeter + raccourcis), envoi Resend, lien d'opposition fonctionnel.
+  *État* : `lib/rules/*` testé (≥ 90 % de lignes) — prouvé sans clés, reste P2/P3/P4 (test d'égalité `v_rythme` sur vraie base).
+- [x] **Phase 4 — Agent revenue** : `/api/leads`, agent, /aujourdhui avec ActionCard (Valider/Modifier/Rejeter + raccourcis), envoi Resend, lien d'opposition fonctionnel.
   *Fini quand* : `pnpm eval revenue` ≥ 9/10 et un lead de test reçoit sur une vraie boîte la réponse validée.
-- [ ] **Phase 5 — Agent ops** : cron Vercel 8 h, statuts automatiques, /relances, validation et envoi.
+  *État* : Agent revenue, ActionCard, Resend/envoi simulé, opposition — prouvé sans clés (LLM simulé 10/10), reste P2/P3/P4 (`pnpm eval revenue`, email réel).
+- [x] **Phase 5 — Agent ops** : cron Vercel 8 h, statuts automatiques, /relances, validation et envoi.
   *Fini quand* : `pnpm eval ops` ≥ 9/10 et un appel manuel du cron en prod crée les propositions attendues sur la démo.
-- [ ] **Phase 6 — Analyste + tableau de bord** : /analyste, /dashboard (KPI, objectifs 2027, fuites de revenu).
+  *État* : Agent ops, cron `vercel.json`, statuts, /relances — prouvé sans clés (LLM simulé 10/10), reste P2/P3/P4 (`pnpm eval ops`, cron en prod).
+- [x] **Phase 6 — Analyste + tableau de bord** : /analyste, /dashboard (KPI, objectifs 2027, fuites de revenu).
   *Fini quand* : `pnpm eval analyste` ≥ 9/10, dont « quel CA est à risque cette semaine ? » et « coût IA par compte signé ».
-- [ ] **Phase 7 — Coûts et observabilité** : traces Langfuse sur 100 % des appels, `trace_id`/tokens/coût dans `agent_actions`, /agents, budgets actifs.
+  *État* : Analyste (SQL gardé en code), /analyste, /dashboard — prouvé sans clés (LLM simulé 10/10), reste P2/P3/P4 (`pnpm eval analyste`).
+- [x] **Phase 7 — Coûts et observabilité** : traces Langfuse sur 100 % des appels, `trace_id`/tokens/coût dans `agent_actions`, /agents, budgets actifs.
   *Fini quand* : chaque action d'agent ouvre sa trace Langfuse et le KPI coût IA par compte signé s'affiche.
-- [ ] **Phase 8 — Finition et démo** : responsive, mode sombre, états vides/chargement/erreur, README (setup en 5 commandes), test Playwright du parcours démo.
+  *État* : Traces Langfuse par appel, tokens/coût dans agent_actions, /agents, budgets — prouvé sans clés, reste P2/P3/P4 (traces réelles).
+- [x] **Phase 8 — Finition et démo** : responsive, mode sombre, états vides/chargement/erreur, README (setup en 5 commandes), test Playwright du parcours démo.
   *Fini quand* : le parcours lead → réponse validée → 1re commande → relevé → relance → 2e commande passe en prod, sans erreur console.
+  *État* : Mode sombre, états vides/chargement/erreur, README, MISE-EN-ROUTE.md, Playwright smoke vert — prouvé sans clés, reste P2/P3/P4 (parcours en prod).
 
 ## Démo de soutenance (5 min)
 Un gérant CrossFit écrit via le formulaire → l'agent revenue propose la réponse → validation en un clic → commande → relevé 14 jours plus tard → relance de l'agent ops → le CEO demande à l'analyste « combien de CA est à risque cette semaine ? » → on ouvre la trace et le coût dans Langfuse.

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { NavRole } from "@/components/nav-role";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { auth, signOut } from "@/lib/auth";
 import { navFor } from "@/lib/roles";
@@ -27,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span>
               {session.user.name ?? session.user.email} · {ROLE_LABEL[role]}
             </span>
+            <ThemeToggle />
             <form action={logout}>
               <Button type="submit" variant="outline" size="sm">
                 Déconnexion

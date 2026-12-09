@@ -171,3 +171,37 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
 59. **Coût d'un appel en échec** : l'usage porté par l'erreur du AI SDK (`NoObjectGeneratedError.usage`) et la trace
     Langfuse sont écrits dans l'alerte, donc comptés dans le budget du jour ; l'estimation avant l'appel inclut le
     schéma JSON de sortie.
+
+## J4 — analyste, tableau de bord, agents, finition
+60. **Boucle de l'analyste menée par le code** : à chaque étape (8 au plus), un appel en sortie structurée Zod
+    `{action, sql, reponse, graphique}` ; le code exécute l'outil et renvoie le résultat au modèle. Pas les « tools »
+    du AI SDK : même LLM injectable que revenue/ops, donc testable sans clé. Chaque étape = une génération Langfuse ;
+    `trace_id` = la première, toutes dans `payload.traces`.
+61. **Garde SQL** (`lib/agents/tools.ts`) en plus des droits de l'utilisateur `analyste` : commentaires refusés,
+    `EXTRACT(… FROM …)` refusé (le `FROM` est lu comme une table ; le prompt conseille `toYear()`, `dateDiff()`),
+    `FINAL` exigé sur `commandes`, `agent_actions`, `parametres`, `leads_entrants`, `x IN table` contrôlé. Un `LIMIT`
+    existant est gardé tel quel, mais le code ne garde jamais plus de 200 lignes. Le délai de 10 s est appliqué par le
+    code (et par `max_execution_time` de l'utilisateur).
+62. **Tableau de l'analyste** = vrai résultat de sa dernière requête réussie (jamais recopié par le modèle) ;
+    graphique gardé seulement si x et y sont des colonnes de ce tableau et y numérique.
+63. **Run analyste** écrit dans `agent_actions` en `reponse_analyste`, statut `envoyee` (réponse affichée ; ni email,
+    ni prix : pas de `proposee`, donc rien dans /aujourdhui), `erreur` si l'appel échoue. Sans clé, sans base lecture
+    seule ou budget dépassé avant le premier appel : message direct (503/429), **pas d'action `alerte`** — écart
+    assumé avec « au-delà → action alerte », pour ne pas remplir /aujourdhui à chaque question.
+64. **Budget de l'analyste** : coût réel cumulé des étapes + estimation de la suivante, comparé à `budget_ia_run_usd` ;
+    dépassé en cours de route → réponse marquée incomplète. Avec 0,10 $ et Sonnet (tarif hypothèse), 3 à 4 étapes.
+65. **Pas de Recharts ni de next-themes** : petit graphique SVG et script de thème (quelques lignes) — rester minimal,
+    aucune dépendance de plus. Seule dépendance ajoutée : `@playwright/test` (prévu par la stack du CLAUDE.md).
+66. **Coût IA par compte signé** = somme de `agent_actions.cout_usd` (tous agents, toutes dates) ÷ comptes ayant au
+    moins une commande (perdus compris) ; en USD, badge « hypothèse » (tarifs non confirmés).
+67. **CA HT à risque** (tableau de bord) = dernière commande des clients `a_risque` + celle des autres clients en
+    rupture avant livraison (jours de stock ≤ délai de livraison + sécurité), perdus et opposés exclus.
+68. **Objectif 2027** : trimestre du jour à Paris ; avant 2027 → objectif T1 (40), après → T4 ; comptes actifs =
+    `v_kpi_semaine.comptes_actifs` (recalcul en code si la vue ne répond pas).
+69. **Lien de trace Langfuse** : `<LANGFUSE_BASE_URL>/project/<LANGFUSE_PROJECT_ID>/traces/<trace_id>` (format non
+    revérifié sur la doc, web non consulté) ; nouvelle variable facultative `LANGFUSE_PROJECT_ID`, sinon l'id seul.
+70. **Latence dans /agents** : mesurée pour l'analyste (`payload.duree_ms`) ; revenue/ops ne l'enregistrent pas (« — »).
+71. **Playwright** : Chrome installé sur la machine (`channel: chrome`, aucun téléchargement) ; serveur de production
+    local (port 3124) avec un admin de test dont le mot de passe local est en clair dans `playwright.config.ts`
+    (jamais utilisé en prod). Contre la prod : `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`.
+72. **Cron** `0 7 * * *` (UTC) : 8 h à Paris en hiver, 9 h en été (Vercel ne gère pas les fuseaux).

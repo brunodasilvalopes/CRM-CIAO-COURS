@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -6,10 +7,19 @@ export const metadata: Metadata = {
   description: "CRM agentique du canal pro de Ciao Energy",
 };
 
+/** Pose la classe `dark` avant l'affichage : choix enregistré, sinon préférence du système. */
+const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;var e=document.documentElement;e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light";}catch(_){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className="h-full antialiased">
-      <body className="min-h-full flex flex-col font-sans">{children}</body>
+    // suppressHydrationWarning : la classe `dark` est posée par le script avant l'hydratation.
+    <html lang="fr" className="h-full antialiased" suppressHydrationWarning>
+      <body className="min-h-full flex flex-col bg-background font-sans text-foreground">
+        <Script id="theme" strategy="beforeInteractive">
+          {THEME_SCRIPT}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }

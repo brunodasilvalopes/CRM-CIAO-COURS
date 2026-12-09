@@ -10,6 +10,7 @@ import { mapContact, str } from "../data/rows";
 import { verifyOppositionToken } from "../email";
 import { run } from "../queries";
 import { decideAction, type DecideDeps } from "./actions";
+import { askAnalyste, type AnalysteDeps } from "./analyste";
 import { runOps, type OpsDeps } from "./ops";
 import { handleLead, type RevenueDeps } from "./revenue";
 
@@ -131,5 +132,19 @@ export async function oppositionPost(token: string, client: DbClient | null, env
   } catch (e) {
     console.error("POST /api/opposition :", e instanceof Error ? e.message : e);
     return page("Service indisponible", "<p>Votre demande n'a pas pu être enregistrée. Répondez à notre email : nous la traiterons à la main.</p>", 503);
+  }
+}
+
+// --- POST /api/analyste ----------------------------------------------------------------------------------------
+/** Tout rôle connecté ; sans session : 401 AVANT de lire le corps (aucun appel LLM, aucune requête). */
+export async function analystePost(req: Request, session: SessionLike, deps: AnalysteDeps): Promise<Response> {
+  if (!session?.user) return json({ ok: false, error: "Connexion requise." }, 401);
+  const parsed = await readJson(req);
+  if (!parsed.ok) return json({ ok: false, error: "Corps JSON invalide." }, 400);
+  try {
+    const r = await askAnalyste(parsed.body, { ...deps, user: session.user.email ?? undefined });
+    return r.ok ? json(r) : json({ ok: false, error: r.error }, r.status);
+  } catch (e) {
+    return unexpected("POST /api/analyste", e);
   }
 }

@@ -170,6 +170,13 @@ export function db(): DbClient | null {
   return shared;
 }
 
+let sharedReadonly: DbClient | null | undefined;
+/** Client lecture seule partagé (utilisateur `analyste`), pour l'agent analyste. */
+export function dbReadonly(): DbClient | null {
+  if (sharedReadonly === undefined) sharedReadonly = getReadonlyClient();
+  return sharedReadonly;
+}
+
 // ---------------------------------------------------------------------------
 // Écritures
 // ---------------------------------------------------------------------------

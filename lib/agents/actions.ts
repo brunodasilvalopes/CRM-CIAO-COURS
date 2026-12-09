@@ -14,8 +14,8 @@ import { run } from "../queries";
 import { can, isRole } from "../roles";
 import { addDays, parisDateToInstant, parisDay, toDate } from "../rules/dates";
 
-export type Agent = "revenue" | "ops";
-export type ActionType = "email_reponse" | "email_relance" | "appel_suivi" | "alerte";
+export type Agent = "revenue" | "ops" | "analyste";
+export type ActionType = "email_reponse" | "email_relance" | "appel_suivi" | "alerte" | "reponse_analyste";
 export type ActionStatut = "proposee" | "validee" | "rejetee" | "envoyee" | "erreur";
 
 /** Contenu JSON de agent_actions.payload. `to`/`contact_id` présents = un email partira après validation. */

@@ -34,7 +34,14 @@ export default async function CompteFichePage({ params }: PageProps<"/comptes/[i
   const ctx = await pageContext("/comptes");
   if (!ctx.allowed) return <AccessDenied />;
   const { id } = await params;
-  if (!ctx.client) return <DbMissing />;
+  if (!ctx.client) {
+    return (
+      <div className="flex flex-col gap-4">
+        <h1 className="text-2xl font-semibold">Fiche compte</h1>
+        <DbMissing />
+      </div>
+    );
+  }
   const view = UUID_RE.test(id) ? await getCompteView(ctx.client, id.toLowerCase(), ctx.now) : null;
   if (!view) {
     return (

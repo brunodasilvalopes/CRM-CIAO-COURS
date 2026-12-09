@@ -3,14 +3,18 @@
 Projet de cours (CRM for Revenue, Eugenia School). La spec complète est dans [`CLAUDE.md`](CLAUDE.md) ; les décisions
 prises en route dans [`docs/usine/ciao-pro/DECISIONS.md`](docs/usine/ciao-pro/DECISIONS.md).
 
-## Démarrer (sans aucune clé)
+## Démarrer en 5 commandes (sans aucune clé)
 ```bash
-pnpm install
-pnpm dev            # http://localhost:3000 — connexion : commercial@example.com / demo (ops@, direction@, admin@)
-pnpm test           # tests Vitest (faux client ClickHouse, aucune base nécessaire)
-pnpm typecheck && pnpm lint && pnpm build
-pnpm db:import tests/fixtures/leads-fictif.csv --dry-run   # rapport dans data/import-report.md
+pnpm install                                # dépendances
+pnpm test                                   # tests Vitest (faux client ClickHouse, LLM simulé : aucune base ni clé)
+pnpm typecheck && pnpm lint && pnpm build   # contrôle de type, lint, build de production
+pnpm e2e                                    # Playwright : build + serveur local, 11 écrans (Chrome installé)
+pnpm dev                                    # http://localhost:3000 — commercial@example.com / demo (ops@, direction@, admin@)
 ```
+Pour brancher ClickHouse, l'IA, Langfuse, Resend et Vercel : suivre [`MISE-EN-ROUTE.md`](MISE-EN-ROUTE.md) (étapes
+dans l'ordre, une commande de vérification par étape). Import de la fixture sans base :
+`pnpm db:import tests/fixtures/leads-fictif.csv --dry-run` (rapport dans `data/import-report.md`).
+
 Sans `.env.local`, `/api/health` répond `{"clickhouse":"absent","langfuse":"absent"}` et les scripts de base
 répondent « CLICKHOUSE_URL manquant » (code 1). Une fois configuré, `/api/health` exécute une vraie requête
 authentifiée (`SELECT 1` sur la base `CLICKHOUSE_DATABASE`) : mauvais mot de passe, base absente ou serveur
@@ -81,3 +85,29 @@ et rédige ; le code calcule, contrôle et propose.
   tokens et coût sont écrits dans `agent_actions`.
 - **Évaluations** — `pnpm eval revenue` / `pnpm eval ops` rejouent les 10 cas de `evals/*.json` (séquence complète,
   base en mémoire, aucun email) avec le vrai modèle : code 0 si ≥ 9/10, 1 sinon, 2 sans clé.
+
+## Analyste, tableau de bord, agents, finition (J4)
+- **Analyste** — `POST /api/analyste` `{question}` (session obligatoire, tout rôle ; 401 sinon, sans lire le corps)
+  et écran `/analyste` (chat : réponse, SQL exécuté, tableau, petit graphique SVG, Copier, Exporter CSV). Boucle
+  menée par le code, 8 étapes au plus : à chaque étape le modèle (`MODEL_SMART`) choisit `describe_schema`,
+  `run_readonly_sql` ou `repondre`. `lib/agents/tools.ts` garde le SQL **en code** : une seule instruction,
+  `SELECT`/`WITH`, aucun mot-clé d'écriture ou de DDL, commentaires refusés, objets de la liste blanche seulement
+  (jointures, sous-requêtes, `IN table`, listes à virgules et fonctions de table contrôlées), `FINAL` exigé sur les
+  tables versionnées, `LIMIT 200` ajouté s'il manque au niveau principal, 200 lignes gardées, délai de 10 s ; la
+  requête passe par l'utilisateur ClickHouse `analyste` (lecture seule). Le tableau affiché est le vrai résultat de
+  la dernière requête (jamais recopié par le modèle). Budgets vérifiés avant chaque étape ; chaque question est
+  écrite dans `agent_actions` (`reponse_analyste`, tokens, coût, trace, latence).
+- **Tableau de bord** — `/dashboard` : KPI de `v_kpi_semaine`, objectif 2027 du trimestre (T1 40 · T2 90 · T3 160 ·
+  T4 250 comptes actifs), 2e commande (40 → 60 %), fuites de revenu (clients à risque, rupture avant livraison,
+  relances dues, leads pros sans réponse > 24 h) avec le CA HT à risque, coût IA par compte signé (`lib/data/dashboard.ts`,
+  fonctions pures testées).
+- **Agents** — `/agents` : 200 derniers runs (agent, action, statut, tokens, coût, latence quand elle est mesurée,
+  lien « Ouvrir la trace » si `LANGFUSE_BASE_URL` et `LANGFUSE_PROJECT_ID` sont renseignés).
+- **Mode sombre** — bouton dans l'en-tête ; thème posé avant l'affichage (choix enregistré, sinon celui du système).
+- **Cron** — `vercel.json` : `/api/cron/ops` à `0 7 * * *` (UTC : 8 h à Paris en hiver, 9 h en été).
+- **Évaluations** — `pnpm eval analyste` rejoue `evals/analyste.json` (10 cas, dont « CA à risque cette semaine » et
+  « coût IA par compte signé ») contre la vraie base en lecture seule ; code 2 sans clé ou sans base.
+- **Playwright** — `pnpm e2e` : construit l'app, la lance sur le port 3124 avec un admin de test local, puis
+  `e2e/smoke.spec.ts` (11 écrans déconnecté → `/login` ; connecté : 11 écrans, titre, 0 erreur console ; mode sombre ;
+  analyste sans clé → message clair) ; `e2e/parcours.spec.ts` (parcours de la démo) est sauté sans `CLICKHOUSE_URL`
+  et `ANTHROPIC_API_KEY`. Contre la prod : `E2E_BASE_URL=https://… E2E_EMAIL=… E2E_PASSWORD=… pnpm e2e`.

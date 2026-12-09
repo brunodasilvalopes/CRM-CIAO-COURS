@@ -206,6 +206,22 @@ export const QUERIES: NamedQuery[] = [
     params: {},
     allVersions: true,
   },
+  // --- J4 : tableau de bord et /agents ---
+  {
+    name: "couts_ia_total",
+    sql: "SELECT sum(cout_usd) AS total FROM ciao_pro.agent_actions FINAL WHERE is_deleted = 0",
+    params: {},
+  },
+  {
+    name: "agent_runs",
+    sql: `SELECT toString(id) AS id, agent, type, statut, trace_id, toString(compte_id) AS compte_id, created_at,
+                 decided_at, modele, tokens_in, tokens_out, cout_usd, payload
+          FROM ciao_pro.agent_actions FINAL
+          WHERE is_deleted = 0
+          ORDER BY created_at DESC
+          LIMIT 200`,
+    params: {},
+  },
 ];
 
 const BY_NAME = new Map(QUERIES.map((q) => [q.name, q]));

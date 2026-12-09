@@ -17,3 +17,4 @@ next-env.d.ts
 /out/
 /build
 .pnpm-debug.log*
+.playwright-cli/
