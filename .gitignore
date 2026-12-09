@@ -9,3 +9,11 @@ mcp_server.log
 coverage/
 test-results/
 playwright-report/
+
+.DS_Store
+*.pem
+*.tsbuildinfo
+next-env.d.ts
+/out/
+/build
+.pnpm-debug.log*

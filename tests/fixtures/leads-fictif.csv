@@ -1,0 +1,32 @@
+nom_lieu,contact_prenom,contact_nom,email,telephone,ville,code_postal,segment,source,responsable,date_entree,gouts_preferes
+Salle Fictive Alpha,Lina,Testa,alpha@example.com,,Lyon,69003,salle_independante,salon,commercial1@example.com,2026-10-01,pomme_rhubarbe
+CrossFit Fictif Beta,Malo,Exemple,beta@example.com,,Paris,75011,crossfit,formulaire,commercial2@example.com,2026-10-02,coco_citron_vert
+Studio Gamma,Inès,Fictive,gamma@example.com,,Paris,75018,studio,,commercial1@example.com,2026-10-03,
+Delta Fitness,Yanis,Modele,delta@example.com,,Marseille,13008,franchise,prospection,commercial2@example.com,2026-10-04,peche_blanche
+Epsilon Box,Jade,Specimen,epsilon@example.com,,Lille,59000,crossfit,,commercial1@example.com,2026-10-05,
+Zeta Club,Noé,Prototype,zeta@example.com,,Bordeaux,33000,salle_independante,parrainage,commercial2@example.com,2026-10-06,kiwi_concombre
+Eta Distrib,Rose,Maquette,eta@example.com,,Nantes,44000,distributeur_auto,salon,commercial1@example.com,2026-10-07,
+Theta Gym,Hugo,Brouillon,theta@example.com,,Toulouse,31000,chaine,,commercial2@example.com,2026-10-08,double_litchi
+Iota Studio,Mila,Essai,iota@example.com,,Paris,69002,studio,formulaire,commercial1@example.com,2026-10-09,
+Kappa Fit,Léo,Gabarit,kappa@example.com,,Rennes,35000,salle_independante,,commercial2@example.com,2026-10-10,
+Lambda Lieu,Zoé,Patron,lambda@example.com,,Montpellier,34000,lieu_18_34,email,commercial1@example.com,2026-10-11,abricot_framboise
+Mu Climb,Tom,Ebauche,mu@example.com,,Lyon,75004,autre,salon,commercial2@example.com,2026-10-12,
+Nu Arena,Lou,Croquis,nu@example.com,,Strasbourg,67000,salle_independante,,commercial1@example.com,2026-10-13,
+Xi Padel,Sacha,Schema,xi@example.com,,Nice,06000,lieu_18_34,prospection,commercial2@example.com,2026-10-14,
+Omicron Box,Nina,Esquisse,omicron@example.com,,Grenoble,38000,crossfit,formulaire,commercial1@example.com,2026-10-15,
+"CrossFit Fictif Beta (doublon)",Malo,Exemple,BETA@example.com,01 00 00 00 00,Paris,75011,crossfit,formulaire,commercial2@example.com,2026-10-16,
+Pi Studio,Eva,Factice,contact@,,Paris,75010,studio,salon,commercial1@example.com,2026-10-17,
+Rho Gym,Paul,Factice,pas-un-email,,Lyon,69001,salle_independante,salon,commercial2@example.com,2026-10-18,
+Sigma Box,Anna,Factice,sigma@@example.com,,Lille,59800,crossfit,formulaire,commercial1@example.com,2026-10-19,
+Tau Fit,Max,Factice,tau example.com,,Nantes,44100,salle_independante,email,commercial2@example.com,2026-10-20,
+Upsilon Club,Lou,Factice,upsilon@example,,Bordeaux,33100,salle_independante,salon,commercial1@example.com,2026-10-21,
+Phi Gym,Al,Jetable,phi@yopmail.com,,Paris,75012,salle_independante,formulaire,commercial1@example.com,2026-10-22,
+Chi Gym,Bo,Jetable,chi@yopmail.fr,,Paris,75013,salle_independante,formulaire,commercial2@example.com,2026-10-22,
+Psi Gym,Cy,Jetable,psi@trashmail.com,,Lyon,69004,crossfit,formulaire,commercial1@example.com,2026-10-23,
+Omega Gym,Di,Jetable,omega@10minutemail.com,,Lyon,69005,crossfit,formulaire,commercial2@example.com,2026-10-23,
+Alpha Deux,Ed,Jetable,a2@jetable.org,,Lille,59000,studio,formulaire,commercial1@example.com,2026-10-24,
+Beta Deux,Fa,Jetable,b2@mailinator.com,,Nantes,44000,studio,formulaire,commercial2@example.com,2026-10-24,
+Gamma Deux,Gu,Jetable,g2@guerrillamail.com,,Nice,06100,studio,formulaire,commercial1@example.com,2026-10-25,
+Delta Deux,Ha,Jetable,d2@sharklasers.com,,Rennes,35000,studio,formulaire,commercial2@example.com,2026-10-25,
+Epsilon Deux,Io,Jetable,e2@temp-mail.org,,Toulouse,31000,studio,formulaire,commercial1@example.com,2026-10-26,
+Zeta Deux,Ju,Jetable,z2@getnada.com,,Bordeaux,33000,studio,formulaire,commercial2@example.com,2026-10-26,
