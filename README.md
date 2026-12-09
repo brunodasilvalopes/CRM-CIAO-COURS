@@ -12,7 +12,9 @@ pnpm typecheck && pnpm lint && pnpm build
 pnpm db:import tests/fixtures/leads-fictif.csv --dry-run   # rapport dans data/import-report.md
 ```
 Sans `.env.local`, `/api/health` répond `{"clickhouse":"absent","langfuse":"absent"}` et les scripts de base
-répondent « CLICKHOUSE_URL manquant » (code 1).
+répondent « CLICKHOUSE_URL manquant » (code 1). Une fois configuré, `/api/health` exécute une vraie requête
+authentifiée (`SELECT 1` sur la base `CLICKHOUSE_DATABASE`) : mauvais mot de passe, base absente ou serveur
+injoignable donnent `"clickhouse":"erreur"` en 503.
 
 ## Avec ClickHouse
 Copier `.env.example` en `.env.local`, remplir `CLICKHOUSE_*` (dont `CLICKHOUSE_READONLY_PASSWORD`), puis :
@@ -24,7 +26,8 @@ pnpm db:import data/CiaoEnergy-leads.csv
 ```
 
 ## Utilisateurs en production
-`pnpm user:add <email> <commercial|ops|direction|admin> [nom]` demande un mot de passe et affiche l'objet JSON
+`pnpm user:add <email> <commercial|ops|direction|admin> [nom]` lit le mot de passe sur la première ligne de l'entrée
+(terminal, pipe ou `< fichier`) et affiche l'objet JSON
 (hash bcrypt) à ajouter au tableau `TEAM_USERS_JSON`. `AUTH_SECRET` est obligatoire en production.
 
 ## Règles techniques

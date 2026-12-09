@@ -18,17 +18,29 @@ export async function buildUserLine(input: { email: string; role: string; passwo
   return { email, name, role: input.role, passwordHash: await bcrypt.hash(input.password, 10) };
 }
 
-function readPasswordFromStdin(): Promise<string> {
+/**
+ * Lit la première ligne du flux. On résout AVANT rl.close() : close() émet « close » tout de suite, et
+ * l'ancien code résolvait alors "" avant la ligne lue (mot de passe toujours vide).
+ */
+export function readPasswordFrom(input: NodeJS.ReadableStream, prompt: NodeJS.WritableStream): Promise<string> {
   return new Promise((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: false });
-    process.stderr.write("Mot de passe (8 caractères minimum) : ");
+    let done = false;
+    const finish = (value: string) => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    const rl = createInterface({ input, terminal: false });
+    prompt.write("Mot de passe (8 caractères minimum) : ");
     rl.once("line", (line) => {
+      finish(line);
       rl.close();
-      resolve(line);
     });
-    rl.once("close", () => resolve(""));
+    rl.once("close", () => finish(""));
   });
 }
+
+const readPasswordFromStdin = () => readPasswordFrom(process.stdin, process.stderr);
 
 export async function runUserAdd(
   args: string[],

@@ -114,9 +114,16 @@ function wrap(ch: ClickHouseClient): DbClient {
     async command({ query }) {
       await ch.command({ query });
     },
+    // Pas ch.ping() : /ping de ClickHouse ne vérifie ni l'identifiant, ni le mot de passe, ni la base.
+    // Une vraie requête authentifiée sur la base configurée échoue si l'un des trois est faux.
     async ping() {
-      const r = await ch.ping();
-      return r.success;
+      try {
+        const rs = await ch.query({ query: "SELECT 1 AS ok", format: "JSONEachRow" });
+        const rows = await rs.json<{ ok: number }>();
+        return Number(rows[0]?.ok) === 1;
+      } catch {
+        return false;
+      }
     },
     async close() {
       await ch.close();

@@ -13,7 +13,7 @@ export function LoginForm({ from, disabled }: { from: string; disabled: boolean 
       <input type="hidden" name="from" value={from} />
       <div className="flex flex-col gap-2">
         <Label htmlFor="email">Email</Label>
-        <Input id="email" name="email" type="email" autoComplete="username" required disabled={disabled} />
+        <Input id="email" name="email" type="email" autoComplete="username" defaultValue={state.email} required disabled={disabled} />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="password">Mot de passe</Label>

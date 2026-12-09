@@ -54,3 +54,8 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
 22. Menu par rôle (`lib/roles.ts`) : ops ne voit pas `/parametres` ; `parametres:modifier` réservé à `admin`
     (la direction voit l'écran en lecture). Accueil : commercial → `/aujourdhui`, ops → `/relances`,
     direction → `/dashboard`, admin → `/parametres`.
+23. `/api/health` ne s'appuie pas sur `/ping` de ClickHouse (qui ne vérifie ni identifiant, ni mot de passe, ni
+    base) : `ping()` exécute `SELECT 1` authentifié sur la base configurée. Décidé par Claude en autonomie, à revoir
+    avec Bruno.
+24. Le contrôle des rôles par page (un ops qui tape `/parametres` obtient 200 au J1) reste au jalon CRM cœur
+    (phase 2), comme prévu : au J1 ces pages sont vides. Décidé par Claude en autonomie, à revoir avec Bruno.
