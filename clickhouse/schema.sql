@@ -210,7 +210,7 @@ WITH
     ),
     derniere_livraison AS
     (
-        SELECT compte_id, max(livree_at) AS livree_at
+        SELECT compte_id, max(livree_at) AS derniere_livree_at
         FROM ciao_pro.commandes FINAL
         WHERE livree_at IS NOT NULL
         GROUP BY compte_id
@@ -221,7 +221,7 @@ SELECT
     cur.stock_restant                                          AS stock_restant,
     cur.gout_top                                               AS gout_top,
     greatest(dateDiff('day',
-        if(prev.compte_id IS NULL OR prev.releve_at < l.livree_at, l.livree_at, prev.releve_at),
+        if(prev.compte_id IS NULL OR prev.releve_at < l.derniere_livree_at, l.derniere_livree_at, prev.releve_at),
         cur.releve_at), 1)                                     AS jours_entre,
     cur.canettes_vendues / jours_entre                         AS canettes_par_jour,
     if(canettes_par_jour > 0, cur.stock_restant / canettes_par_jour, NULL) AS jours_de_stock,

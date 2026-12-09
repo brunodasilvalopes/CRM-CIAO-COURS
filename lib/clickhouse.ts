@@ -137,10 +137,12 @@ export function getClient(env: Env = process.env): DbClient | null {
   return wrap(
     createClient({
       url: env.CLICKHOUSE_URL,
+      ...(env.CLICKHOUSE_PATHNAME ? { pathname: env.CLICKHOUSE_PATHNAME } : {}),
       username: env.CLICKHOUSE_USER || "default",
       password: env.CLICKHOUSE_PASSWORD || "",
       database: env.CLICKHOUSE_DATABASE || DB,
       request_timeout: 15_000,
+      clickhouse_settings: { prefer_column_name_to_alias: 1 },
       // Les erreurs sont rapportées par l'appelant en une ligne (pas de trace de pile dans les scripts).
       log: { level: ClickHouseLogLevel.OFF },
     }),
@@ -153,11 +155,12 @@ export function getReadonlyClient(env: Env = process.env): DbClient | null {
   return wrap(
     createClient({
       url: env.CLICKHOUSE_URL,
+      ...(env.CLICKHOUSE_PATHNAME ? { pathname: env.CLICKHOUSE_PATHNAME } : {}),
       username: env.CLICKHOUSE_READONLY_USER || "analyste",
       password: env.CLICKHOUSE_READONLY_PASSWORD,
       database: env.CLICKHOUSE_DATABASE || DB,
       request_timeout: 10_000,
-      // Les erreurs sont rapportées par l'appelant en une ligne (pas de trace de pile dans les scripts).
+            // Les erreurs sont rapportées par l'appelant en une ligne (pas de trace de pile dans les scripts).
       log: { level: ClickHouseLogLevel.OFF },
     }),
   );

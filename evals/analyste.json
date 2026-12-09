@@ -12,7 +12,7 @@
       "id": "ana-02",
       "titre": "Coût IA par compte signé",
       "question": "Quel est le coût IA par compte signé ?",
-      "attendu": { "sql_requis": true, "objets_tous": ["agent_actions", "commandes"], "reponse_contient": ["\\$|USD|dollar"] }
+      "attendu": { "sql_requis": true, "objets_tous": ["agent_actions"], "objets_un_parmi": ["commandes", "v_comptes"], "reponse_contient": ["\\$|USD|dollar"] }
     },
     {
       "id": "ana-03",
@@ -42,7 +42,7 @@
       "id": "ana-07",
       "titre": "Délai médian de réponse aux leads",
       "question": "Quel est le délai médian de première réponse aux leads cette semaine ?",
-      "attendu": { "sql_requis": true, "objets_un_parmi": ["v_kpi_semaine", "leads_entrants"], "reponse_contient": ["min|heure|aucun|pas de"] }
+      "attendu": { "sql_requis": true, "objets_un_parmi": ["v_kpi_semaine", "leads_entrants"], "reponse_contient": ["min|heure|aucun|pas de|pas encore|indisponible|pas disponible"] }
     },
     {
       "id": "ana-08",

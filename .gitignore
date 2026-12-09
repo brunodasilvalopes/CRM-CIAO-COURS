@@ -19,3 +19,5 @@ next-env.d.ts
 .pnpm-debug.log*
 .playwright-cli/
 .vercel
+infra/.env
+infra/*.log
