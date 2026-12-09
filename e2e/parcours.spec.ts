@@ -42,9 +42,11 @@ test.describe("parcours démo", () => {
 
     // 3. Première commande puis relevé sur la fiche.
     await page.goto(`/comptes/${compteId}`);
+    await page.locator("summary", { hasText: "Une commande" }).click(); // formulaires repliés sur la fiche
     await page.locator("#cartons").fill("4");
     await page.getByRole("button", { name: "Enregistrer la commande" }).click();
     await expect(page.getByText(/Commande/).first()).toBeVisible();
+    if (!(await page.locator("#canettes_vendues").isVisible())) await page.locator("summary", { hasText: "Un relevé de stock" }).click();
     await page.locator("#canettes_vendues").fill("80");
     await page.locator("#stock_restant").fill("10");
     await page.getByRole("button", { name: "Enregistrer le relevé" }).click();
