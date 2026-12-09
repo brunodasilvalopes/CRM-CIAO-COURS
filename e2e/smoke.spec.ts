@@ -8,7 +8,7 @@ test.describe("déconnecté", () => {
       const errors = watchErrors(page);
       await page.goto(route);
       await expect(page).toHaveURL(/\/login(\?|$)/);
-      await expect(page.getByText("Connexion", { exact: true })).toBeVisible();
+      await expect(page.getByText("Choisir un profil", { exact: true })).toBeVisible();
       expect(errors).toEqual([]);
     });
   }

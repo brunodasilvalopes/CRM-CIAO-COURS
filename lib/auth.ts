@@ -6,7 +6,7 @@ import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { isRole, type Role } from "./roles";
 import { authSecret } from "./auth-secret";
-import { loadUsers, verifyCredentials } from "./users";
+import { loadUsers } from "./users";
 
 declare module "next-auth" {
   interface Session {
@@ -26,12 +26,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/login" },
   providers: [
     Credentials({
-      credentials: { email: { label: "Email" }, password: { label: "Mot de passe", type: "password" } },
+      // Choix du profil sans mot de passe (démo de soutenance) : on se connecte en cliquant sur une personne.
+      credentials: { email: { label: "Profil" } },
       async authorize(credentials) {
         const { users } = loadUsers();
-        const email = typeof credentials?.email === "string" ? credentials.email : "";
-        const password = typeof credentials?.password === "string" ? credentials.password : "";
-        const u = await verifyCredentials(email, password, users);
+        const email = typeof credentials?.email === "string" ? credentials.email.trim().toLowerCase() : "";
+        const u = users.find((x) => x.email === email);
         return u ? { id: u.email, email: u.email, name: u.name, role: u.role } : null;
       },
     }),

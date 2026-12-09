@@ -1,23 +1,24 @@
-/** Après un échec de connexion, l'action renvoie l'email saisi pour qu'il reste dans le champ. */
+/** Choix du profil : l'action transmet le profil choisi et une redirection interne sûre. */
 import { describe, expect, it, vi } from "vitest";
 
-class FakeAuthError extends Error {}
-vi.mock("next-auth", () => ({ AuthError: FakeAuthError }));
+const calls: unknown[] = [];
 vi.mock("@/lib/auth", () => ({
-  signIn: async () => {
-    throw new FakeAuthError("CredentialsSignin");
+  signIn: async (...args: unknown[]) => {
+    calls.push(args);
   },
 }));
-vi.mock("@/lib/users", () => ({ loadUsers: () => ({ demo: true, users: [] }) }));
 
-const { login } = await import("@/app/(auth)/login/actions");
+const { chooseProfile } = await import("@/app/(auth)/login/actions");
 
-describe("login (server action)", () => {
-  it("mauvais mot de passe : message d'erreur et email conservé", async () => {
+describe("chooseProfile (server action)", () => {
+  it("connecte le profil choisi, sans mot de passe, et refuse une redirection externe", async () => {
     const fd = new FormData();
     fd.set("email", "ops@example.com");
-    fd.set("password", "mauvais");
-    fd.set("from", "/comptes");
-    expect(await login({}, fd)).toEqual({ error: "Email ou mot de passe incorrect.", email: "ops@example.com" });
+    fd.set("from", "https://evil.example");
+    await chooseProfile(fd);
+    const [provider, opts] = calls[0] as [string, { email: string; redirectTo: string }];
+    expect(provider).toBe("credentials");
+    expect(opts.email).toBe("ops@example.com");
+    expect(opts.redirectTo.startsWith("/")).toBe(true);
   });
 });

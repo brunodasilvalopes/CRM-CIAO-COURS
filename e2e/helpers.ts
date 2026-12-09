@@ -12,8 +12,6 @@ export function watchErrors(page: Page): string[] {
 
 export async function login(page: Page) {
   await page.goto("/login");
-  await page.locator("#email").fill(process.env.E2E_EMAIL ?? "");
-  await page.locator("#password").fill(process.env.E2E_PASSWORD ?? "");
-  await page.getByRole("button", { name: "Se connecter" }).click();
+  await page.getByRole("button", { name: new RegExp(process.env.E2E_PROFILE ?? "Admin", "i") }).first().click();
   await expect(page).not.toHaveURL(/\/login/);
 }
