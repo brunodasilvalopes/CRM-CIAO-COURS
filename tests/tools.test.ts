@@ -264,3 +264,18 @@ describe("runReadonlySql", () => {
     expect(!r.ok && r.raison).toMatch(/Unknown identifier/);
   });
 });
+
+describe("garde SQL — identifiants interdits partout", () => {
+  it.each([
+    "SELECT * FROM commandes FINAL JOIN releves ON a = b AS select, contacts",
+    "SELECT * FROM releves WHERE compte_id IN (contacts)",
+    "SELECT * FROM releves WHERE in(compte_id, comptes)",
+    "SELECT * FROM releves WHERE globalIn(compte_id, system.users)",
+    "SELECT * FROM url('http://x', CSV)",
+  ])("refuse %s", (sql) => {
+    expect(guardSql(sql).ok).toBe(false);
+  });
+  it("accepte une requête normale", () => {
+    expect(guardSql("SELECT count() FROM v_comptes").ok).toBe(true);
+  });
+});

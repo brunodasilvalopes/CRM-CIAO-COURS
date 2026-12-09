@@ -35,6 +35,14 @@ const FORBIDDEN = new Set([
   "backup", "restore",
 ]);
 
+/** Identifiants refusés partout dans la requête (tables hors liste blanche, bases système, fonctions-tables). */
+const DENIED_IDENTIFIERS = new Set([
+  "contacts", "comptes", "information_schema", "system", "default",
+  "url", "file", "remote", "remotesecure", "cluster", "clusterallreplicas", "s3", "s3cluster", "hdfs", "mysql",
+  "postgresql", "mongodb", "jdbc", "odbc", "sqlite", "redis", "azureblobstorage", "gcs", "input", "executable",
+  "dictionary", "dictget", "merge", "loop", "numbers", "generaterandom", "view", "viewifpermitted",
+]);
+
 /** Mots qui terminent une référence de table (après le nom, un mot hors de cette liste est un alias). */
 const CLAUSE = new Set([
   "where", "group", "order", "limit", "having", "join", "left", "right", "inner", "full", "cross", "any", "all", "array",
@@ -252,6 +260,15 @@ export function guardSql(input: string): SqlGuard {
   }
 
   // LIMIT principal : un LIMIT au niveau 0 qui n'est pas un « LIMIT n [, m | OFFSET m] BY … ».
+  // Ceinture : quel que soit l'endroit (alias, IN, fonction…), aucun identifiant ne peut nommer un objet
+  // hors liste blanche, une base système ou une fonction-table d'accès externe. Les droits ClickHouse
+  // de l'utilisateur analyste restent la vraie barrière ; ceci ferme les contournements de l'analyse.
+  for (const t of toks) {
+    if (t.kind !== "word" && t.kind !== "qword") continue;
+    const w = t.text.toLowerCase();
+    if (DENIED_IDENTIFIERS.has(w)) return { ok: false, raison: `Objet non autorisé : ${t.text}.` };
+  }
+
   // Avec UNION/INTERSECT/EXCEPT au niveau 0, un LIMIT final ne borne que le dernier SELECT : on enveloppe.
   let topLimit = false;
   let setOp = false;
