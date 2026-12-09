@@ -3,9 +3,9 @@
  * un span Langfuse par appel. En test : une fonction simulée de même signature (qui compte ses appels).
  * Sans ANTHROPIC_API_KEY : getLlm() renvoie null → l'agent crée une action `alerte` « IA non configurée ».
  */
-import type { z } from "zod";
+import { z } from "zod";
 import { withGeneration } from "../langfuse";
-import { costUsd, modelName } from "./pricing";
+import { costUsd, estimateMaxCost, modelName } from "./pricing";
 
 export type LlmRequest<T> = {
   agent: "revenue" | "ops" | "analyste";
@@ -35,14 +35,55 @@ export function modelSmart(env: Env = process.env): string {
 
 export const LLM_MISSING = "IA non configurée : renseignez ANTHROPIC_API_KEY (aucun appel effectué).";
 
-/** Erreur d'appel qui garde le coût et la trace pour agent_actions. */
+export type LlmUsageNumbers = { tokensIn: number; tokensOut: number; costUsd: number };
+const NO_USAGE: LlmUsageNumbers = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
+
+/** Erreur d'appel qui garde le coût et la trace pour agent_actions (un échec peut avoir consommé des tokens). */
 export class LlmCallError extends Error {
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+  readonly costUsd: number;
   constructor(
     message: string,
     readonly traceId: string,
+    usage: LlmUsageNumbers = NO_USAGE,
   ) {
     super(message);
+    this.tokensIn = usage.tokensIn;
+    this.tokensOut = usage.tokensOut;
+    this.costUsd = usage.costUsd;
   }
+}
+
+/** Usage porté par une erreur du AI SDK (ex. NoObjectGeneratedError.usage), sinon zéro. */
+export function usageFromError(e: unknown, model: string): LlmUsageNumbers {
+  const u = e && typeof e === "object" ? (e as { usage?: { inputTokens?: unknown; outputTokens?: unknown } }).usage : undefined;
+  const tokensIn = typeof u?.inputTokens === "number" ? u.inputTokens : 0;
+  const tokensOut = typeof u?.outputTokens === "number" ? u.outputTokens : 0;
+  return { tokensIn, tokensOut, costUsd: costUsd(model, tokensIn, tokensOut) };
+}
+
+/** Usage à écrire dans l'alerte d'un appel en échec (zéro si l'erreur n'en porte pas). */
+export function failedCallUsage(e: unknown, model: string): { modele: string; tokens_in: number; tokens_out: number; cout_usd: number; trace_id: string } {
+  const isCall = e instanceof LlmCallError;
+  return {
+    modele: modelName(model),
+    tokens_in: isCall ? e.tokensIn : 0,
+    tokens_out: isCall ? e.tokensOut : 0,
+    cout_usd: isCall ? e.costUsd : 0,
+    trace_id: isCall ? e.traceId : "",
+  };
+}
+
+/** Coût maximal estimé AVANT l'appel : système + message + schéma JSON de sortie (envoyé au modèle) + plafond de sortie. */
+export function estimateRequestCost(model: string, system: string, prompt: string, schema: z.ZodType, maxOutputTokens: number): number {
+  let schemaText = "";
+  try {
+    schemaText = JSON.stringify(z.toJSONSchema(schema));
+  } catch {
+    schemaText = "";
+  }
+  return estimateMaxCost(model, [system, prompt, schemaText], maxOutputTokens);
 }
 
 /** LLM réel, ou null sans clé. */
@@ -81,7 +122,8 @@ export function getLlm(env: Env = process.env): Llm | null {
       return { ...result, traceId, model: name };
     } catch (e) {
       if (e instanceof LlmCallError) throw e;
-      throw new LlmCallError(e instanceof Error ? e.message : String(e), traceId);
+      const t = e && typeof e === "object" && typeof (e as { langfuseTraceId?: unknown }).langfuseTraceId === "string" ? (e as { langfuseTraceId: string }).langfuseTraceId : traceId;
+      throw new LlmCallError(e instanceof Error ? e.message : String(e), t, usageFromError(e, req.model));
     }
   };
 }

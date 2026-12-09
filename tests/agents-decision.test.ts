@@ -102,6 +102,60 @@ describe("validation humaine", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("lead sur un compte existant : le contact n'est créé qu'au « Valider » humain, puis l'email part avec son lien d'opposition", async () => {
+    const c = new MemoryClient();
+    const compteId = "11111111-2222-4333-8444-555555555555";
+    await (await import("@/lib/clickhouse")).insertVersion(c, "comptes", [{
+      id: compteId, nom: "Salle Fictive", segment: "crossfit", structure: "independante", ville: "Lyon", code_postal: "", zone: "",
+      adherents_estimes: 400, public_18_34: true, mineurs: false, point_de_vente: "comptoir", exclusivite: null, prix_revente: null,
+      statut: "qualifie", raison_perte: null, exclusion: null, responsable: null, score_profil: 0, score_signaux: 0, source: "test",
+      parraine_par: null, created_at: NOW, updated_at: NOW, modifie_par: "test",
+    }]);
+    const { llm } = fakeLlm(revenueAnswer());
+    const r = await handleLead({ email: "nouveau@salle.example.com", nom_lieu: "Salle Fictive", ville: "Lyon", message: "Bonjour, intéressé." }, c, { llm, now: () => NOW, env: {} });
+    if (!r.ok || !r.action_id) throw new Error("préparation ratée");
+    expect(c.current("contacts")).toHaveLength(0);
+
+    // Rejeter : aucun contact créé.
+    const { send } = spySender();
+    const rejected = await handleLead({ email: "autre@salle.example.com", nom_lieu: "Salle Fictive", ville: "Lyon", message: "Bonjour." }, c, { llm, now: () => NOW, env: {} });
+    if (!rejected.ok || !rejected.action_id) throw new Error("préparation ratée");
+    await decideAction(commercial, rejected.action_id, "rejeter", {}, c, { send, env: ENV, now: () => NOW });
+    expect(c.current("contacts")).toHaveLength(0);
+
+    expect(await decideAction(commercial, r.action_id, "valider", {}, c, { send, env: ENV, now: () => NOW })).toMatchObject({ ok: true });
+    const contacts = c.current("contacts");
+    expect(contacts).toHaveLength(1);
+    expect(contacts[0]).toMatchObject({ compte_id: compteId, email: "nouveau@salle.example.com", opposition: false });
+    expect(send).toHaveBeenCalledTimes(1);
+    const token = send.mock.calls[0][0].text.match(/\/api\/opposition\/(\S+)/)![1];
+    expect(verifyOppositionToken(token, ENV)).toBe(contacts[0].id);
+    expect(JSON.parse(String(c.current("agent_actions").find((a) => a.id === r.action_id)!.payload)).contact_id).toBe(contacts[0].id);
+  });
+
+  it("contact à créer dont l'email s'est opposé entre-temps → 409, pas d'envoi ni de nouveau contact", async () => {
+    const c = new MemoryClient();
+    const compteId = "11111111-2222-4333-8444-555555555556";
+    const { insertVersion } = await import("@/lib/clickhouse");
+    await insertVersion(c, "comptes", [{
+      id: compteId, nom: "Salle Bis", segment: "crossfit", structure: "independante", ville: "Lyon", code_postal: "", zone: "",
+      adherents_estimes: 400, public_18_34: true, mineurs: false, point_de_vente: "comptoir", exclusivite: null, prix_revente: null,
+      statut: "qualifie", raison_perte: null, exclusion: null, responsable: null, score_profil: 0, score_signaux: 0, source: "test",
+      parraine_par: null, created_at: NOW, updated_at: NOW, modifie_par: "test",
+    }]);
+    const { llm } = fakeLlm(revenueAnswer());
+    const r = await handleLead({ email: "x@salle.example.com", nom_lieu: "Salle Bis", ville: "Lyon", message: "Bonjour." }, c, { llm, now: () => NOW, env: {} });
+    if (!r.ok || !r.action_id) throw new Error("préparation ratée");
+    await insertVersion(c, "contacts", [{
+      id: "11111111-2222-4333-8444-000000000001", compte_id: compteId, prenom: "", nom: "", role: "autre", email: "x@salle.example.com",
+      telephone: null, principal: true, opposition: true, opposition_at: NOW, opposition_canal: "lien", created_at: NOW,
+    }]);
+    const { send } = spySender();
+    expect(await decideAction(commercial, r.action_id, "valider", {}, c, { send, env: ENV, now: () => NOW })).toMatchObject({ ok: false, status: 409 });
+    expect(send).not.toHaveBeenCalled();
+    expect(c.current("contacts")).toHaveLength(1);
+  });
+
   it("sans RESEND_API_KEY : envoi simulé, action `validee` (jamais `envoyee`)", async () => {
     const { c, id } = await proposed();
     const r = await decideAction(commercial, id, "valider", {}, c, { env: ENV, now: () => NOW });
@@ -203,6 +257,24 @@ describe("cron et routes", () => {
     const r = await leadsPost(req(LEAD_CROSSFIT), broken, { llm: null });
     expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ ok: false });
+  });
+
+  it.each([["tableau", [1, 2]], ["nombre", 3], ["chaîne", "x"]])("POST /api/leads avec un %s JSON → 400 en français", async (_l, body) => {
+    const res = await leadsPost(req(body), new MemoryClient());
+    expect(res.status).toBe(400);
+    const { error } = await res.json();
+    expect(error).toBe("Le corps doit être un objet JSON avec au moins email et message.");
+  });
+
+  it("POST /api/leads en formulaire HTML (urlencoded) : lu comme les champs JSON", async () => {
+    const c = new MemoryClient();
+    const body = new URLSearchParams({ email: LEAD_CROSSFIT.email, message: LEAD_CROSSFIT.message, nom: "Alex" });
+    const res = await leadsPost(new Request("http://x", { method: "POST", body }), c, { llm: null, env: {}, now: () => NOW });
+    expect(res.status).toBe(201);
+    expect(c.current("leads_entrants")[0]).toMatchObject({ expediteur_email: LEAD_CROSSFIT.email, expediteur_nom: "Alex" });
+    const bad = await leadsPost(new Request("http://x", { method: "POST", body: new URLSearchParams({ message: "x" }) }), c, { llm: null });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toBe("L'email est obligatoire.");
   });
 
   it("getSender : sans clé simulé, avec clé appel Resend (faux fetch) et erreur si refus", async () => {

@@ -15,8 +15,7 @@ import { toDate } from "../rules/dates";
 import { autoStatut } from "../rules/statuts";
 import { createAction, createAlerte, spentToday, type LlmUsage } from "./actions";
 import { allContactsOpposed, checkBudget, opsViolations, wordCount } from "./guards";
-import { getLlm, LLM_MISSING, LlmCallError, modelFast, type Llm } from "./llm";
-import { estimateMaxCost } from "./pricing";
+import { estimateRequestCost, failedCallUsage, getLlm, LLM_MISSING, modelFast, type Llm } from "./llm";
 import { OPS_SYSTEM } from "./prompts";
 
 type Env = Record<string, string | undefined>;
@@ -62,6 +61,19 @@ export function checkOpsMessage(out: OpsOutput, c: OpsContext): { ok: true; obje
   const corps = out.corps.replaceAll("{{QUANTITE}}", q);
   if (/\{\{[^}]*\}\}/.test(`${objet}\n${corps}`)) motifs.push("champ {{…}} inconnu");
   return motifs.length ? { ok: false, motifs } : { ok: true, objet, corps };
+}
+
+export const ALERT_BUDGET = "budget_ops";
+export const ALERT_LLM_MISSING = "ia_absente_ops";
+
+/** Code d'une alerte globale (payload.code), ou "" si ce n'en est pas une. */
+export function globalAlertCode(payload: unknown): string {
+  try {
+    const p = typeof payload === "string" ? JSON.parse(payload) : payload;
+    return p && typeof p === "object" && typeof (p as { code?: unknown }).code === "string" ? (p as { code: string }).code : "";
+  } catch {
+    return "";
+  }
 }
 
 export type PastAction = { compte_id: string; type: string; statut: string; created_at: Date };
@@ -135,9 +147,10 @@ export async function runOps(client: DbClient, deps: OpsDeps = {}): Promise<OpsS
   }
 
   // Propositions déjà en attente : pas de doublon si le cron repasse.
-  const pending = new Set(
-    (await run(client, "actions_par_statut", { statut: "proposee" })).filter((r) => str(r.agent) === "ops").map((r) => `${str(r.compte_id)}|${str(r.type)}`),
-  );
+  const pendingRows = (await run(client, "actions_par_statut", { statut: "proposee" })).filter((r) => str(r.agent) === "ops");
+  const pending = new Set(pendingRows.map((r) => `${str(r.compte_id)}|${str(r.type)}`));
+  // Alertes globales (budget, IA absente) encore en attente : on ne les répète pas à chaque passage du cron.
+  const pendingCodes = new Set(pendingRows.filter((r) => str(r.type) === "alerte").map((r) => globalAlertCode(r.payload)).filter(Boolean));
 
   const past: PastAction[] = [];
   for (const r of await run(client, "actions_ops_depuis", { debut: new Date(now.getTime() - 60 * 86_400_000).toISOString() })) {
@@ -148,7 +161,8 @@ export async function runOps(client: DbClient, deps: OpsDeps = {}): Promise<OpsS
   const llm = deps.llm === undefined ? getLlm(env) : deps.llm;
   const model = modelFast(env);
   let spent = await spentToday(client, now);
-  let llmMissingReported = false;
+  let llmMissingReported = pendingCodes.has(ALERT_LLM_MISSING);
+  const budgetBlocked: { nom: string; raison: string }[] = [];
 
   for (const { compte, plan } of items) {
     if (plan.exclu) {
@@ -178,7 +192,7 @@ export async function runOps(client: DbClient, deps: OpsDeps = {}): Promise<OpsS
     }
     if (!llm) {
       if (!llmMissingReported) {
-        await createAlerte(client, { agent: "ops", titre: "Relances non rédigées : IA non configurée", raison: LLM_MISSING, now });
+        await createAlerte(client, { agent: "ops", titre: "Relances non rédigées : IA non configurée", raison: LLM_MISSING, now, extra: { code: ALERT_LLM_MISSING } });
         s.alertes++;
         llmMissingReported = true;
       }
@@ -194,11 +208,10 @@ export async function runOps(client: DbClient, deps: OpsDeps = {}): Promise<OpsS
       quantite: plan.quantite,
     };
     const prompt = buildOpsPrompt(ctx);
-    const estimate = estimateMaxCost(model, [OPS_SYSTEM, prompt], OPS_MAX_OUTPUT_TOKENS);
+    const estimate = estimateRequestCost(model, OPS_SYSTEM, prompt, opsOutputSchema, OPS_MAX_OUTPUT_TOKENS);
     const budget = checkBudget({ estimate, runBudget: params.values.budget_ia_run_usd, dayBudget: params.values.budget_ia_jour_usd, spentToday: spent });
     if (!budget.ok) {
-      await createAlerte(client, { agent: "ops", titre: `Relance non rédigée : budget IA (${compte.nom})`, raison: budget.raison, compte_id: compte.id, now });
-      s.alertes++;
+      budgetBlocked.push({ nom: compte.nom, raison: budget.raison });
       continue;
     }
     let out: OpsOutput;
@@ -216,13 +229,15 @@ export async function runOps(client: DbClient, deps: OpsDeps = {}): Promise<OpsS
       }
       out = parsed.data;
     } catch (e) {
+      const failed = failedCallUsage(e, model);
+      spent += failed.cout_usd;
       await createAlerte(client, {
         agent: "ops",
         titre: `Erreur de l'IA (${compte.nom})`,
         raison: e instanceof Error ? e.message : String(e),
         compte_id: compte.id,
         now,
-        llm: { modele: model, tokens_in: 0, tokens_out: 0, cout_usd: 0, trace_id: e instanceof LlmCallError ? e.traceId : "" },
+        llm: failed,
       });
       s.alertes++;
       continue;
@@ -265,6 +280,16 @@ export async function runOps(client: DbClient, deps: OpsDeps = {}): Promise<OpsS
       },
     });
     s.propositions++;
+  }
+  if (budgetBlocked.length && !pendingCodes.has(ALERT_BUDGET)) {
+    await createAlerte(client, {
+      agent: "ops",
+      titre: `Relances non rédigées : budget IA (${budgetBlocked.length} compte(s))`,
+      raison: `${budgetBlocked[0].raison} Comptes en attente : ${budgetBlocked.map((b) => b.nom).join(", ")}. Le cron réessaiera au prochain passage.`,
+      now,
+      extra: { code: ALERT_BUDGET, comptes: budgetBlocked.map((b) => b.nom) },
+    });
+    s.alertes++;
   }
   s.message = `${s.propositions} proposition(s), ${s.alertes} alerte(s), ${s.statuts_modifies} statut(s) mis à jour, ${s.exclus} compte(s) exclu(s).`;
   return s;

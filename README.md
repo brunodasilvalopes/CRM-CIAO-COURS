@@ -57,13 +57,17 @@ Séquence code → LLM → code (`lib/agents/`). Le LLM ne voit jamais de prix e
 et rédige ; le code calcule, contrôle et propose.
 - **Revenue** — `POST /api/leads` (formulaire public, JSON `{email, nom?, message, canal?, nom_lieu?, ville?}`) ou
   « Coller un email reçu » dans `/leads`. Avant le LLM : qualité (jetable → spam), compte existant, opposition,
-  exclusion, budget. Après : upsert compte/contact, exclusions + score, commercial attribué (le moins chargé), offre
-  pro écrite par le code depuis `parametres` (`{{OFFRE_PRO}}`), garde anti-prix (prix, remise, délai chiffré →
-  alerte) → action `email_reponse` en `proposee`.
+  exclusion, budget (estimation avec le schéma JSON). Après : nouveau compte → création, exclusions + score,
+  commercial attribué (le moins chargé) ; **compte existant → jamais modifié** (le lead est public, non authentifié) :
+  les champs extraits vont dans `champs_proposes` pour l'humain, une exclusion annoncée donne une alerte « à
+  vérifier », et le contact d'un expéditeur inconnu n'est créé qu'au « Valider ». Offre pro écrite par le code depuis
+  `parametres` (`{{OFFRE_PRO}}`), garde anti-prix (prix, remise, délai chiffré, en chiffres ou en lettres,
+  « 48h » compris → alerte) → action `email_reponse` en `proposee`. Le formulaire HTML (urlencoded) est accepté.
 - **Ops** — `GET /api/cron/ops` avec `Authorization: Bearer $CRON_SECRET` (401 si le secret est vide) : statuts
   automatiques, relances calculées en code, opposés et perdus exclus, budget ; le LLM rédige seulement ; garde
   anti-prix et anti-quantité en dur (seul `{{QUANTITE}}`, remplacé par la quantité du code) → `email_relance` ou
-  `appel_suivi` en `proposee`. Un second passage ne crée pas de doublon.
+  `appel_suivi` en `proposee`. Un second passage ne crée pas de doublon, ni d'alerte de budget ou d'IA absente répétée
+  tant que la précédente attend.
 - **Décision humaine** — `/aujourdhui` (cartes ActionCard : Valider `V`, Modifier `E`, Rejeter `R`) appelle
   `POST /api/actions/[id]/valider|rejeter` (session obligatoire, rôles commercial/ops/admin). `validee` est écrit
   avant l'envoi ; Resend si `RESEND_API_KEY` + `EMAIL_FROM` (→ `envoyee`), sinon **envoi simulé** (reste `validee`).

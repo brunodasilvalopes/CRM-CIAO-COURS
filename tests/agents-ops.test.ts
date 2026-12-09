@@ -154,6 +154,35 @@ describe("agent ops — cron", () => {
     expect(String(c.current("agent_actions")[0].payload)).toContain("Budget du jour");
   });
 
+  it("budget du jour dépassé, N comptes, cron relancé : UNE alerte de budget tant qu'elle attend, listant les comptes", async () => {
+    const c = new MemoryClient();
+    await addCompte(c, "A Fictif");
+    await addCompte(c, "B Fictif");
+    await addCompte(c, "C Fictif");
+    await insertVersion(c, "parametres", [{ cle: "budget_ia_jour_usd", valeur: "0", hypothese: false, modifie_par: "t", updated_at: NOW }]);
+    const { llm, calls } = fakeLlm(answer);
+    const s1 = await runOps(c, { llm, now: () => NOW, env: {}, loadRelances });
+    const s2 = await runOps(c, { llm, now: () => NOW, env: {}, loadRelances });
+    const s3 = await runOps(c, { llm, now: () => day(1), env: {}, loadRelances });
+    expect(calls).toHaveLength(0);
+    expect([s1.alertes, s2.alertes, s3.alertes]).toEqual([1, 0, 0]);
+    const alertes = c.current("agent_actions").filter((a) => a.type === "alerte");
+    expect(alertes).toHaveLength(1);
+    const p = JSON.parse(String(alertes[0].payload));
+    expect(p.comptes).toEqual(["A Fictif", "B Fictif", "C Fictif"]);
+    // Une fois l'alerte traitée par un humain, un nouveau blocage la recrée.
+    await updateVersion(c, "agent_actions", String(alertes[0].id), { statut: "rejetee" });
+    expect((await runOps(c, { llm, now: () => day(2), env: {}, loadRelances })).alertes).toBe(1);
+  });
+
+  it("sans clé, cron relancé : l'alerte « IA non configurée » n'est pas répétée tant qu'elle attend", async () => {
+    const c = new MemoryClient();
+    await addCompte(c, "A Fictif");
+    await runOps(c, { llm: null, now: () => NOW, env: {}, loadRelances });
+    await runOps(c, { llm: null, now: () => day(1), env: {}, loadRelances });
+    expect(c.current("agent_actions").filter((a) => a.type === "alerte")).toHaveLength(1);
+  });
+
   it("sans clé → aucune exception, une seule alerte, aucune action envoyee", async () => {
     const c = new MemoryClient();
     await addCompte(c, "A Fictif");
@@ -194,5 +223,27 @@ describe("checkOpsMessage", () => {
   });
   it("suivi : refuse une commande proposée", () => {
     expect(checkOpsMessage({ objet: "x", corps: "Reprenez {{QUANTITE}} cartons" }, { ...ctx, motif: "suivi_sans_releve" }).ok).toBe(false);
+  });
+});
+
+describe("agent ops — coût d'un appel en échec", () => {
+  it("échec avec usage → alerte avec coût, et ce coût compte pour les comptes suivants du même run", async () => {
+    const { LlmCallError } = await import("@/lib/agents/llm");
+    const c = new MemoryClient();
+    await addCompte(c, "A Fictif");
+    await addCompte(c, "B Fictif");
+    // Budget du jour juste au-dessus d'un échec : le 2e compte doit être bloqué.
+    await insertVersion(c, "parametres", [{ cle: "budget_ia_jour_usd", valeur: "0.05", hypothese: false, modifie_par: "t", updated_at: NOW }]);
+    let n = 0;
+    const llm = async () => {
+      n++;
+      throw new LlmCallError("sortie illisible", "", { tokensIn: 1000, tokensOut: 400, costUsd: 0.049 });
+    };
+    const s = await runOps(c, { llm: llm as never, now: () => NOW, env: {}, loadRelances });
+    expect(n).toBe(1);
+    const err = c.current("agent_actions").find((a) => String(a.payload).includes("sortie illisible"))!;
+    expect(err).toMatchObject({ cout_usd: 0.049, tokens_in: 1000 });
+    expect(String(c.current("agent_actions").map((a) => a.payload).join(" "))).toContain("budget IA");
+    expect(s.alertes).toBe(2);
   });
 });

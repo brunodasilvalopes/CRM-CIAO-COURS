@@ -23,6 +23,10 @@ function unexpected(where: string, e: unknown): Response {
 }
 
 async function readJson(req: Request): Promise<{ ok: true; body: unknown } | { ok: false }> {
+  // Formulaire HTML classique (urlencoded) : lu comme un objet de champs texte.
+  if ((req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded")) {
+    return { ok: true, body: Object.fromEntries(new URLSearchParams(await req.text())) };
+  }
   const text = await req.text();
   if (!text.trim()) return { ok: true, body: {} };
   try {

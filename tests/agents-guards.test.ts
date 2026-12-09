@@ -17,6 +17,43 @@ describe("garde anti-prix", () => {
   });
 });
 
+describe("garde anti-prix — formes courantes (retour testeur J3)", () => {
+  it.each([
+    "Livraison sous 48h.",
+    "livré en 48 h",
+    "livraison en 72h chrono",
+    "livré en 24 hrs",
+    "sous 1 mois",
+    "deux euros la canette",
+    "cinquante centimes de moins",
+    "un euro la canette",
+    "livré en trois jours",
+    "sous quarante-huit heures",
+    "sous une semaine",
+    "en deux semaines",
+  ])("revenue refuse « %s »", (t) => {
+    expect(revenueViolations(t)).not.toEqual([]);
+  });
+  it.each(["Un appel de 10 minutes ?", "Un appel de dix minutes cette semaine ?", "Merci pour vos deux messages.", "Bonne journée !"])(
+    "revenue accepte « %s »",
+    (t) => {
+      expect(revenueViolations(t)).toEqual([]);
+    },
+  );
+  it.each(["On vous remet trois cartons ?", "on peut vous livrer 12 packs", "une palette ?", "deux caisses de pêche", "24 canettes de plus", "deux euros"])(
+    "ops refuse « %s »",
+    (t) => {
+      expect(opsViolations(t)).not.toEqual([]);
+    },
+  );
+  it.each(["il vous reste environ 5 jours de stock", "il vous reste deux jours de stock", "On vous remet {{QUANTITE}} cartons ?", "Un appel rapide de 5 minutes ?", "vos canettes partent bien"])(
+    "ops accepte « %s »",
+    (t) => {
+      expect(opsViolations(t)).toEqual([]);
+    },
+  );
+});
+
 describe("opposition et budget", () => {
   it("allContactsOpposed : aucun contact = pas d'opposition ; tous opposés = oui", () => {
     expect(allContactsOpposed([])).toBe(false);

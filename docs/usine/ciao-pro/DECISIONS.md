@@ -155,3 +155,19 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
     reproposée qu'après un nouveau relevé ou une nouvelle livraison ; un suivi sans relevé traité ne revient qu'après
     `suivi_sans_releve_jours` jours. Une action en `erreur` est reproposée. Le cron Vercel est limité à 60 s
     (`maxDuration`), compatible avec le plan gratuit.
+56. **Lead public et compte existant** (relecture adverse J3) : `/api/leads` est public et le rattachement (email
+    d'un contact, ou nom + ville) se fait sur la seule parole de l'expéditeur. L'agent revenue ne modifie donc
+    jamais un compte existant (ni champ, ni exclusion, ni score) et n'y ajoute aucun contact : les différences
+    extraites vont dans `payload.champs_proposes` (à reporter à la main), une exclusion annoncée donne une alerte
+    « à vérifier » sans brouillon, et le contact d'un expéditeur inconnu (`payload.contact_a_creer`) n'est créé
+    qu'au « Valider » humain (409 si cette adresse s'est opposée). Un nouveau compte reste créé par l'agent.
+    Décidé par Claude en autonomie, à revoir avec Bruno.
+57. **Garde anti-prix élargie** : nombres en chiffres ou en lettres (« trois », « quarante-huit »), unités abrégées
+    (« 48h », « 3 j », « hrs », « mois ») ; ops refuse aussi packs, palettes, caisses, canettes, lots en dur. Faux
+    positifs acceptés (ex. « rappel à 10h » → alerte) : en cas de doute, l'humain rédige. Décidé par Claude en
+    autonomie, à revoir avec Bruno.
+58. **Alertes globales de l'agent ops** (budget du jour, IA absente) : une seule par passage du cron, listant les
+    comptes, et pas de nouvelle tant que la précédente est `proposee` (`payload.code`).
+59. **Coût d'un appel en échec** : l'usage porté par l'erreur du AI SDK (`NoObjectGeneratedError.usage`) et la trace
+    Langfuse sont écrits dans l'alerte, donc comptés dans le budget du jour ; l'estimation avant l'appel inclut le
+    schéma JSON de sortie.

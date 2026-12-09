@@ -88,6 +88,8 @@ export async function withGeneration<T>(
       return { result, traceId: span.spanContext().traceId };
     } catch (err) {
       span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
+      // La trace existe même en échec : on la garde sur l'erreur pour l'écrire dans agent_actions.
+      if (err && typeof err === "object") Object.assign(err, { langfuseTraceId: span.spanContext().traceId });
       throw err;
     } finally {
       span.end();

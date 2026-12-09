@@ -209,3 +209,101 @@ describe("revenue — signaux contradictoires et garde-fous purs", () => {
     expect(actions(c).some((a) => a.type === "email_reponse")).toBe(false);
   });
 });
+
+describe("revenue — un lead public ne modifie jamais un compte existant (relecture adverse J3)", () => {
+  const LEAD_ANONYME = {
+    email: "inconnu@ailleurs.example.com",
+    nom_lieu: "Salle Fictive",
+    ville: "Lyon",
+    message: "Nous avons une exclusivité avec une autre boisson, et beaucoup de mineurs.",
+  };
+
+  it("lead anonyme rattaché par nom + ville qui annonce une exclusivité : ni exclusion, ni score, ni contact modifiés ; alerte à vérifier", async () => {
+    const c = new MemoryClient();
+    const id = randomUUID();
+    await insertVersion(c, "comptes", [compte(id, { score_profil: 55, score_signaux: 15, mineurs: false })]);
+    const legit = contact(id, "", false);
+    await insertVersion(c, "contacts", [legit]);
+    const before = JSON.stringify(c.current("comptes"));
+    const { llm, calls } = fakeLlm(
+      revenueAnswer({
+        exclusion_detectee: "exclusivite",
+        champs_extraits: { ...revenueAnswer().champs_extraits, exclusivite: "Autre Boisson", mineurs: true, point_de_vente: "aucun", segment: "autre" },
+      }),
+    );
+    const r = await handleLead(LEAD_ANONYME, c, deps(llm));
+    expect(calls).toHaveLength(1);
+    expect(r).toMatchObject({ ok: true, outcome: "alerte", compte_id: id });
+    expect(JSON.stringify(c.current("comptes"))).toBe(before); // aucune nouvelle version du compte
+    expect(c.rows("comptes")).toHaveLength(1);
+    expect(c.rows("contacts")).toHaveLength(1); // aucun contact ajouté ni modifié
+    expect(c.current("contacts")[0]).toMatchObject({ id: legit.id, email: legit.email, opposition: false });
+    const [a] = actions(c);
+    expect(a).toMatchObject({ type: "alerte", compte_id: id, statut: "proposee" });
+    const p = JSON.parse(String(a.payload));
+    expect(p.titre).toContain("à vérifier");
+    expect(p.champs_proposes).toMatchObject({ exclusivite: "Autre Boisson", mineurs: true, point_de_vente: "aucun" });
+    expect(c.current("leads_entrants")[0]).toMatchObject({ compte_id: id });
+  });
+
+  it("lead anonyme sans exclusion sur un compte existant : brouillon proposé, compte intact, contact à créer seulement à la validation", async () => {
+    const c = new MemoryClient();
+    const id = randomUUID();
+    await insertVersion(c, "comptes", [compte(id, { mineurs: null, adherents_estimes: null, point_de_vente: "inconnu" })]);
+    const before = JSON.stringify(c.current("comptes"));
+    const { llm } = fakeLlm(revenueAnswer());
+    const r = await handleLead(LEAD_ANONYME, c, deps(llm));
+    expect(r).toMatchObject({ outcome: "proposee", compte_id: id });
+    expect(JSON.stringify(c.current("comptes"))).toBe(before);
+    expect(c.current("contacts")).toHaveLength(0);
+    const p = JSON.parse(String(actions(c)[0].payload));
+    expect(p.contact_id).toBeNull();
+    expect(p.to).toBe(LEAD_ANONYME.email);
+    expect(p.contact_a_creer).toMatchObject({ email: LEAD_ANONYME.email, compte_id: id });
+    expect(p.champs_proposes).toMatchObject({ point_de_vente: "comptoir", adherents_estimes: 400, mineurs: false });
+    expect(p.pourquoi.join(" ")).toContain("non appliquées");
+  });
+
+  it("expéditeur connu (email d'un contact) : compte et contacts intacts aussi", async () => {
+    const c = new MemoryClient();
+    const id = randomUUID();
+    await insertVersion(c, "comptes", [compte(id)]);
+    const known = contact(id, LEAD_CROSSFIT.email, false);
+    await insertVersion(c, "contacts", [known]);
+    const before = JSON.stringify(c.current("comptes"));
+    const { llm } = fakeLlm(revenueAnswer({ champs_extraits: { ...revenueAnswer().champs_extraits, exclusivite: "X" } }));
+    const r = await handleLead(LEAD_CROSSFIT, c, deps(llm));
+    expect(r).toMatchObject({ outcome: "alerte", compte_id: id });
+    expect(JSON.stringify(c.current("comptes"))).toBe(before);
+    expect(c.rows("contacts")).toHaveLength(1);
+    expect(c.current("contacts")[0]).toMatchObject({ id: known.id, email: known.email, opposition: false });
+  });
+});
+
+describe("revenue — coût d'un appel en échec (retour testeur J3)", () => {
+  it("LLM qui échoue après avoir consommé des tokens → l'alerte porte tokens et coût (comptés dans le budget du jour)", async () => {
+    const { LlmCallError } = await import("@/lib/agents/llm");
+    const c = new MemoryClient();
+    const failing = async () => {
+      throw new LlmCallError("sortie illisible", "trace-x", { tokensIn: 900, tokensOut: 800, costUsd: 0.0049 });
+    };
+    expect(await handleLead(LEAD_CROSSFIT, c, deps(failing))).toMatchObject({ outcome: "alerte", llm_appele: true });
+    expect(actions(c)[0]).toMatchObject({ type: "alerte", tokens_in: 900, tokens_out: 800, cout_usd: 0.0049, trace_id: "trace-x" });
+    const { spentToday } = await import("@/lib/agents/actions");
+    expect(await spentToday(c, NOW)).toBeCloseTo(0.0049);
+  });
+
+  it("usageFromError lit l'usage d'une erreur du AI SDK (NoObjectGeneratedError.usage) ; rien sinon", async () => {
+    const { usageFromError } = await import("@/lib/agents/llm");
+    expect(usageFromError({ usage: { inputTokens: 1000, outputTokens: 500 } }, "anthropic:claude-haiku-5-5")).toEqual({ tokensIn: 1000, tokensOut: 500, costUsd: (1000 * 1 + 500 * 5) / 1e6 });
+    expect(usageFromError(new Error("x"), "anthropic:claude-haiku-5-5")).toEqual({ tokensIn: 0, tokensOut: 0, costUsd: 0 });
+  });
+
+  it("l'estimation avant l'appel compte aussi le schéma JSON envoyé au modèle", async () => {
+    const { estimateRequestCost } = await import("@/lib/agents/llm");
+    const { estimateMaxCost } = await import("@/lib/agents/pricing");
+    const { revenueOutputSchema } = await import("@/lib/agents/revenue");
+    const m = "anthropic:claude-haiku-5-5";
+    expect(estimateRequestCost(m, "sys", "prompt", revenueOutputSchema, 800)).toBeGreaterThan(estimateMaxCost(m, ["sys", "prompt"], 800) + 100 / 1e6);
+  });
+});

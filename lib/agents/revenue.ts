@@ -15,10 +15,9 @@ import { detectExclusion } from "../rules/exclusions";
 import { isDisposableEmail, isValidEmail, normalizeText } from "../rules/quality";
 import { computeScore } from "../rules/score";
 import { loadUsers } from "../users";
-import { createAction, createAlerte, spentToday, type LlmUsage } from "./actions";
+import { createAction, createAlerte, newContactRow, spentToday, type LlmUsage } from "./actions";
 import { allContactsOpposed, checkBudget, revenueViolations } from "./guards";
-import { getLlm, LLM_MISSING, LlmCallError, modelFast, type Llm } from "./llm";
-import { estimateMaxCost } from "./pricing";
+import { estimateRequestCost, failedCallUsage, getLlm, LLM_MISSING, modelFast, type Llm } from "./llm";
 import { REVENUE_SYSTEM } from "./prompts";
 
 type Env = Record<string, string | undefined>;
@@ -133,6 +132,9 @@ const pick = <T extends Record<string, string>>(o: T, v: string | null | undefin
 // ---------------------------------------------------------------------------
 
 export async function handleLead(raw: unknown, client: DbClient | null, deps: RevenueDeps = {}): Promise<RevenueResult> {
+  if (raw !== null && raw !== undefined && (typeof raw !== "object" || Array.isArray(raw))) {
+    return { ok: false, status: 400, error: "Le corps doit être un objet JSON avec au moins email et message." };
+  }
   const parsed = leadInputSchema.safeParse(raw ?? {});
   if (!parsed.success) return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? "Entrée invalide." };
   const input = parsed.data;
@@ -214,7 +216,7 @@ export async function handleLead(raw: unknown, client: DbClient | null, deps: Re
   const params = await getParams(client);
   const model = modelFast(env);
   const prompt = buildRevenuePrompt(input, compte);
-  const estimate = estimateMaxCost(model, [REVENUE_SYSTEM, prompt], REVENUE_MAX_OUTPUT_TOKENS);
+  const estimate = estimateRequestCost(model, REVENUE_SYSTEM, prompt, revenueOutputSchema, REVENUE_MAX_OUTPUT_TOKENS);
   const budget = checkBudget({
     estimate,
     runBudget: params.values.budget_ia_run_usd,
@@ -247,7 +249,7 @@ export async function handleLead(raw: unknown, client: DbClient | null, deps: Re
       compte_id: compteId,
       lead_id: leadId,
       now,
-      llm: { modele: model, tokens_in: 0, tokens_out: 0, cout_usd: 0, trace_id: e instanceof LlmCallError ? e.traceId : "" },
+      llm: failedCallUsage(e, model),
     });
     return done("alerte", `Erreur de l'IA : ${msg}`, { compte_id: compteId, action_id: id, llm_appele: true });
   }
@@ -306,67 +308,57 @@ async function afterLlm(x: AfterCtx): Promise<RevenueResult> {
     return done("proposee", "Réponse au particulier proposée (à copier).", { action_id: id, llm_appele: true });
   }
 
-  // Professionnel : upsert compte + contact (nouvelles versions complètes).
+  // Professionnel.
   const ce = out.champs_extraits;
   // Le signal d'exclusion l'emporte sur un champ contradictoire (ex. mineurs = false avec exclusion « mineurs ») :
   // en cas de doute, on exclut (aucun brouillon commercial).
   const mineurs = out.exclusion_detectee === "mineurs" ? true : ce.mineurs;
-  const exclusivite = ce.exclusivite ?? (out.exclusion_detectee === "exclusivite" ? "non précisée" : null);
+  const exclusivite = ce.exclusivite?.trim() || (out.exclusion_detectee === "exclusivite" ? "non précisée" : null);
   const segment = pick(SEGMENTS, ce.segment) ?? (out.categorie === "distributeur_auto" ? "distributeur_auto" : null);
   const pdv = pick(POINTS_DE_VENTE, ce.point_de_vente);
   const adherents = ce.adherents_estimes !== null && Number.isFinite(ce.adherents_estimes) && ce.adherents_estimes >= 0 ? Math.round(ce.adherents_estimes) : null;
+  const contactPrenom = ce.contact_prenom?.trim() || input.nom?.split(/\s+/)[0] || "";
+  const contactRole = pick(CONTACT_ROLES, ce.contact_role) ?? "autre";
 
-  let compteId: string;
-  let compteRow: Row;
   if (x.compte) {
-    compteId = x.compte.id;
-    const c = x.compte;
-    const patch: Row = { modifie_par: "agent:revenue" };
-    if (!c.ville && ce.ville) patch.ville = ce.ville;
-    if (c.segment === "autre" && segment) patch.segment = segment;
-    if (c.point_de_vente === "inconnu" && pdv) patch.point_de_vente = pdv;
-    if (c.adherents_estimes === null && adherents !== null) patch.adherents_estimes = adherents;
-    if (c.mineurs === null && mineurs !== null) patch.mineurs = mineurs;
-    if (c.exclusivite === null && exclusivite) patch.exclusivite = exclusivite;
-    compteRow = await updateVersion(client, "comptes", compteId, patch);
-  } else {
-    compteId = randomUUID();
-    const commerciaux = loadUsers(env).users.filter((u) => u.role === "commercial").map((u) => u.email);
-    const attribues = (await run(client, "leads_responsables")).map((r) => (r.responsable ? str(r.responsable) : null));
-    compteRow = {
-      id: compteId,
-      nom: ce.nom?.trim() || input.nom_lieu || `À préciser (${input.email})`,
-      segment: segment ?? "autre",
-      structure: segment === "franchise" ? "franchise" : segment === "chaine" ? "chaine" : segment === "distributeur_auto" ? "societe" : "independante",
-      ville: ce.ville?.trim() || input.ville || "",
-      code_postal: "",
-      zone: "",
-      adherents_estimes: adherents,
-      public_18_34: null,
-      mineurs,
-      point_de_vente: pdv ?? "inconnu",
-      exclusivite,
-      prix_revente: null,
-      statut: "nouveau",
-      raison_perte: null,
-      exclusion: null,
-      responsable: pickCommercial(commerciaux, attribues),
-      score_profil: 0,
-      score_signaux: 0,
-      source: input.canal,
-      parraine_par: null,
-      created_at: now,
-      updated_at: now,
-      modifie_par: "agent:revenue",
-    };
-    await insertVersion(client, "comptes", [compteRow]);
+    return existingCompte(x, { ville: ce.ville?.trim() || null, segment, point_de_vente: pdv, adherents_estimes: adherents, mineurs, exclusivite }, contactPrenom, contactRole);
   }
 
-  // Exclusions + score recalculés en code.
+  // Nouveau compte : créé par l'agent (nouvelle version complète), puis exclusions + score recalculés en code.
+  const compteId = randomUUID();
+  const commerciaux = loadUsers(env).users.filter((u) => u.role === "commercial").map((u) => u.email);
+  const attribues = (await run(client, "leads_responsables")).map((r) => (r.responsable ? str(r.responsable) : null));
+  let compteRow: Row = {
+    id: compteId,
+    nom: ce.nom?.trim() || input.nom_lieu || `À préciser (${input.email})`,
+    segment: segment ?? "autre",
+    structure: segment === "franchise" ? "franchise" : segment === "chaine" ? "chaine" : segment === "distributeur_auto" ? "societe" : "independante",
+    ville: ce.ville?.trim() || input.ville || "",
+    code_postal: "",
+    zone: "",
+    adherents_estimes: adherents,
+    public_18_34: null,
+    mineurs,
+    point_de_vente: pdv ?? "inconnu",
+    exclusivite,
+    prix_revente: null,
+    statut: "nouveau",
+    raison_perte: null,
+    exclusion: null,
+    responsable: pickCommercial(commerciaux, attribues),
+    score_profil: 0,
+    score_signaux: 0,
+    source: input.canal,
+    parraine_par: null,
+    created_at: now,
+    updated_at: now,
+    modifie_par: "agent:revenue",
+  };
+  await insertVersion(client, "comptes", [compteRow]);
+
   const cRow = mapCompte(compteRow);
   const exclusion = detectExclusion(cRow);
-  const nbCommandes = (await run(client, "commandes_du_compte", { compte_id: compteId })).map(mapCommande).filter(Boolean).length;
-  const score = computeScore(scoreInput(cRow, nbCommandes, 1), params.values.score_poids, params.values.score_seuils, now);
+  const score = computeScore(scoreInput(cRow, 0, 1), params.values.score_poids, params.values.score_seuils, now);
   compteRow = await updateVersion(client, "comptes", compteId, {
     exclusion,
     score_profil: score?.profil ?? 0,
@@ -375,63 +367,140 @@ async function afterLlm(x: AfterCtx): Promise<RevenueResult> {
   });
   const responsable = compteRow.responsable ? String(compteRow.responsable) : null;
 
-  let contactId = x.sender?.id ?? null;
-  if (!contactId) {
-    const existing = await run(client, "contacts_complets_du_compte", { compte_id: compteId });
-    contactId = randomUUID();
-    await insertVersion(client, "contacts", [
-      {
-        id: contactId,
-        compte_id: compteId,
-        prenom: ce.contact_prenom?.trim() || input.nom?.split(/\s+/)[0] || "",
-        nom: "",
-        role: pick(CONTACT_ROLES, ce.contact_role) ?? "autre",
-        email: input.email,
-        telephone: null,
-        principal: existing.length === 0,
-        opposition: false,
-        opposition_at: null,
-        opposition_canal: null,
-        created_at: now,
-      },
-    ]);
-  }
+  const contactId = randomUUID();
+  await insertVersion(client, "contacts", [newContactRow({ id: contactId, compte_id: compteId, prenom: contactPrenom, role: contactRole, email: input.email, principal: true, now })]);
   await updateVersion(client, "leads_entrants", leadId, { categorie: out.categorie, compte_id: compteId, responsable });
 
-  const ctxBase = { ...base, compte_id: compteId };
   if (exclusion) {
-    const id = await createAlerte(client, { ...ctxBase, titre: `Compte exclu (${exclusion})`, raison: "Exclusion détectée : aucun brouillon commercial." });
+    const id = await createAlerte(client, { ...base, compte_id: compteId, titre: `Compte exclu (${exclusion})`, raison: "Exclusion détectée : aucun brouillon commercial." });
     return done("exclu", `Compte exclu (${exclusion}) : aucun brouillon commercial.`, { compte_id: compteId, action_id: id, llm_appele: true });
   }
+  return proposeReply(x, {
+    compteId,
+    nom: String(compteRow.nom),
+    score,
+    responsable,
+    contactId,
+    contactACreer: null,
+    champsProposes: null,
+  });
+}
+
+type Extracted = {
+  ville: string | null;
+  segment: string | null;
+  point_de_vente: string | null;
+  adherents_estimes: number | null;
+  mineurs: boolean | null;
+  exclusivite: string | null;
+};
+
+/** Champs extraits du message qui diffèrent de la fiche (jamais appliqués par l'agent). */
+export function proposedChanges(c: CompteRow, e: Extracted): Partial<Extracted> {
+  const out: Partial<Extracted> = {};
+  if (e.ville && normalizeText(e.ville) !== normalizeText(c.ville)) out.ville = e.ville;
+  if (e.segment && e.segment !== c.segment) out.segment = e.segment;
+  if (e.point_de_vente && e.point_de_vente !== c.point_de_vente) out.point_de_vente = e.point_de_vente;
+  if (e.adherents_estimes !== null && e.adherents_estimes !== c.adherents_estimes) out.adherents_estimes = e.adherents_estimes;
+  if (e.mineurs !== null && e.mineurs !== c.mineurs) out.mineurs = e.mineurs;
+  if (e.exclusivite && e.exclusivite !== c.exclusivite) out.exclusivite = e.exclusivite;
+  return out;
+}
+
+/**
+ * Compte existant. Le lead vient d'un canal public non authentifié (formulaire, ou email collé) : n'importe qui peut
+ * se dire « CrossFit X à Lille » ou utiliser l'email d'un contact. L'agent ne modifie donc JAMAIS la fiche
+ * (ni exclusion, ni score, ni champ) et n'ajoute aucun contact : il rattache le lead, et met les champs extraits
+ * dans le payload (« champs_proposes ») pour l'humain. Le contact de l'expéditeur inconnu n'est créé qu'au « Valider ».
+ */
+async function existingCompte(x: AfterCtx, extracted: Extracted, prenom: string, role: string): Promise<RevenueResult> {
+  const { client, input, out, usage, leadId, params, now, done } = x;
+  const c = x.compte!;
+  const base = { agent: "revenue" as const, lead_id: leadId, now, llm: usage, compte_id: c.id };
+  const champsProposes = proposedChanges(c, extracted);
+  await updateVersion(client, "leads_entrants", leadId, { categorie: out.categorie, compte_id: c.id, responsable: c.responsable });
+
+  const exclusionSignalee = detectExclusion({ ...c, ...champsProposes });
+  if (exclusionSignalee) {
+    const id = await createAlerte(client, {
+      ...base,
+      titre: `Exclusion signalée par un lead, à vérifier (${exclusionSignalee}) : ${c.nom}`,
+      raison:
+        `Le message de ${input.email} indique une exclusion (${exclusionSignalee}). La fiche n'a PAS été modifiée (lead non authentifié) : ` +
+        "vérifiez auprès du client, puis mettez la fiche à jour à la main si c'est vrai. Aucun brouillon commercial.",
+      extra: { champs_proposes: champsProposes, brouillon_refuse: out.brouillon_email },
+    });
+    return done("alerte", `Exclusion signalée (${exclusionSignalee}) sur un compte existant : fiche inchangée, alerte à vérifier.`, {
+      compte_id: c.id,
+      action_id: id,
+      llm_appele: true,
+    });
+  }
+
+  const nbCommandes = (await run(client, "commandes_du_compte", { compte_id: c.id })).map(mapCommande).filter(Boolean).length;
+  const score = computeScore(scoreInput(c, nbCommandes, 1), params.values.score_poids, params.values.score_seuils, now);
+  return proposeReply(x, {
+    compteId: c.id,
+    nom: c.nom,
+    score,
+    responsable: c.responsable,
+    contactId: x.sender?.id ?? null,
+    contactACreer: x.sender ? null : { compte_id: c.id, email: input.email, prenom, role },
+    champsProposes,
+  });
+}
+
+type ReplyCtx = {
+  compteId: string;
+  nom: string;
+  score: ReturnType<typeof computeScore>;
+  responsable: string | null;
+  contactId: string | null;
+  contactACreer: { compte_id: string; email: string; prenom: string; role: string } | null;
+  champsProposes: Partial<Extracted> | null;
+};
+
+/** Garde anti-prix, remplacement des {{…}} par le code, puis action `email_reponse` en `proposee`. */
+async function proposeReply(x: AfterCtx, r: ReplyCtx): Promise<RevenueResult> {
+  const { client, input, out, usage, leadId, params, now, env, done } = x;
+  const ctxBase = { agent: "revenue" as const, lead_id: leadId, now, llm: usage, compte_id: r.compteId };
   if (!out.brouillon_email) {
     const id = await createAlerte(client, { ...ctxBase, titre: "Pas de brouillon de l'IA", raison: "Lead professionnel sans brouillon : à rédiger à la main." });
-    return done("alerte", "L'IA n'a pas rédigé de brouillon : alerte créée.", { compte_id: compteId, action_id: id, llm_appele: true });
+    return done("alerte", "L'IA n'a pas rédigé de brouillon : alerte créée.", { compte_id: r.compteId, action_id: id, llm_appele: true });
   }
-  const viol = revenueViolations(brouillonTexte);
+  const viol = revenueViolations(`${out.brouillon_email.objet}\n${out.brouillon_email.corps}`);
   const offre = offreProText(params);
   const corps = fillPlaceholders(out.brouillon_email.corps, offre, lienAppelText(env));
   const objet = fillPlaceholders(out.brouillon_email.objet, offre, lienAppelText(env));
   if (viol.length || corps === null || objet === null) {
     const raison = viol.length ? `Garde anti-prix : ${viol.join(", ")}. Le LLM ne doit écrire ni prix, ni remise, ni délai.` : "Brouillon avec un champ {{…}} inconnu.";
     const id = await createAlerte(client, { ...ctxBase, titre: "Brouillon refusé par le code", raison, extra: { brouillon_refuse: out.brouillon_email } });
-    return done("alerte", raison, { compte_id: compteId, action_id: id, llm_appele: true });
+    return done("alerte", raison, { compte_id: r.compteId, action_id: id, llm_appele: true });
   }
 
+  const ce = out.champs_extraits;
   const offreIncluse = out.brouillon_email.corps.includes("{{OFFRE_PRO}}");
   const hyp = params.hypothese;
+  const proposes = r.champsProposes ? Object.entries(r.champsProposes) : [];
   const id = await createAction(client, {
     ...ctxBase,
     type: "email_reponse",
     payload: {
-      titre: `Réponse à ${String(compteRow.nom)}`,
+      titre: `Réponse à ${r.nom}`,
       pourquoi: [
         `Catégorie : ${out.categorie} (confiance ${Math.round(out.confiance * 100)} %).`,
-        score ? `Score ${score.total}/100, classe ${score.classe} (profil ${score.profil}/60, signaux ${score.signaux}/40).` : "Pas de score.",
+        r.score ? `Score ${r.score.total}/100, classe ${r.score.classe} (profil ${r.score.profil}/60, signaux ${r.score.signaux}/40).` : "Pas de score.",
         `Champs extraits du message : ${Object.entries(ce).filter(([, v]) => v !== null).map(([k, v]) => `${k} = ${v}`).join(", ") || "aucun"}.`,
+        ...(proposes.length
+          ? [`Compte existant : différences avec la fiche non appliquées (lead non authentifié), à reporter à la main si elles sont vraies : ${proposes.map(([k, v]) => `${k} = ${v}`).join(", ")}.`]
+          : []),
+        ...(r.contactACreer ? [`Expéditeur inconnu de la fiche : le contact ${r.contactACreer.email} sera créé seulement si vous validez.`] : []),
         offreIncluse ? "Offre pro insérée par le code depuis les paramètres." : "Pas d'offre pro dans le brouillon.",
       ],
       to: input.email,
-      contact_id: contactId,
+      contact_id: r.contactId,
+      contact_a_creer: r.contactACreer,
+      champs_proposes: r.champsProposes,
       objet,
       corps,
       offre_incluse: offreIncluse,
@@ -439,9 +508,9 @@ async function afterLlm(x: AfterCtx): Promise<RevenueResult> {
       categorie: out.categorie,
       champs_extraits: ce,
       confiance: out.confiance,
-      score: score ? { total: score.total, classe: score.classe } : null,
-      responsable,
+      score: r.score ? { total: r.score.total, classe: r.score.classe } : null,
+      responsable: r.responsable,
     },
   });
-  return done("proposee", "Réponse proposée : elle attend une validation humaine.", { compte_id: compteId, action_id: id, llm_appele: true });
+  return done("proposee", "Réponse proposée : elle attend une validation humaine.", { compte_id: r.compteId, action_id: id, llm_appele: true });
 }

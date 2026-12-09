@@ -63,6 +63,24 @@ export function actionRow(a: {
   };
 }
 
+/** Ligne complète d'un nouveau contact (jamais opposé à la création). */
+export function newContactRow(c: { id: string; compte_id: string; prenom: string; role: string; email: string; principal: boolean; now: Date }): Row {
+  return {
+    id: c.id,
+    compte_id: c.compte_id,
+    prenom: c.prenom,
+    nom: "",
+    role: c.role,
+    email: c.email,
+    telephone: null,
+    principal: c.principal,
+    opposition: false,
+    opposition_at: null,
+    opposition_canal: null,
+    created_at: c.now,
+  };
+}
+
 /** Crée une action (toujours `proposee` : une alerte attend aussi qu'un humain la voie). */
 export async function createAction(client: DbClient, a: Parameters<typeof actionRow>[0]): Promise<string> {
   const row = actionRow({ ...a, statut: "proposee" });
@@ -118,6 +136,8 @@ const editSchema = z.object({
   objet: z.string().trim().min(1, "L'objet ne peut pas être vide.").max(200).optional(),
   corps: z.string().trim().min(1, "Le message ne peut pas être vide.").max(5000).optional(),
 });
+
+const contactACreerSchema = z.object({ compte_id: z.string(), email: z.string().email(), prenom: z.string(), role: z.string() });
 
 /** Verrou en mémoire : deux clics simultanés sur la même action ne déclenchent pas deux envois (même instance). */
 const inFlight = new Set<string>();
@@ -175,6 +195,28 @@ async function decide(
   if (edits.objet || edits.corps) payload.modifie_par_humain = true;
 
   const compteId = action.compte_id ? str(action.compte_id) : null;
+
+  // Lead sur un compte existant d'un expéditeur inconnu : son contact n'est créé qu'ici, sur le « Valider » humain.
+  const pending = contactACreerSchema.safeParse(payload.contact_a_creer);
+  if (!payload.contact_id && pending.success && compteId && pending.data.compte_id === compteId && payload.to && str(action.type) !== "alerte") {
+    const sameEmail = (await run(client, "contact_par_email", { email: pending.data.email })).map((r) => ({ ...mapContact(r), compte_id: str(r.compte_id) }));
+    if (sameEmail.some((c) => c.opposition)) {
+      return { ok: false, status: 409, error: "Cette adresse s'est opposée à la prospection : rejetez cette action." };
+    }
+    const existing = sameEmail.find((c) => c.compte_id === compteId);
+    if (existing) {
+      payload.contact_id = existing.id;
+    } else {
+      const others = await run(client, "contacts_complets_du_compte", { compte_id: compteId });
+      const contactId = randomUUID();
+      await insertVersion(client, "contacts", [
+        newContactRow({ id: contactId, compte_id: compteId, prenom: pending.data.prenom, role: pending.data.role, email: pending.data.email, principal: others.length === 0, now }),
+      ]);
+      payload.contact_id = contactId;
+    }
+    payload.contact_a_creer = null;
+  }
+
   const isEmail = !!payload.to && !!payload.contact_id && !!payload.corps && !!payload.objet && str(action.type) !== "alerte";
 
   if (!isEmail) {
