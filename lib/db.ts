@@ -174,6 +174,9 @@ function wrap(sql: Sql): DbClient {
 function connect(url: string, max: number): Sql {
   return postgres(url, {
     prepare: false, // pooler Supavisor en mode transaction
+    // Une requête à la fois par connexion : derrière le pooler en mode transaction, des requêtes envoyées en file
+    // sur une même connexion restent sans réponse (constaté). Option lue par postgres 3.4, absente de ses types.
+    ...({ max_pipeline: 0 } as object),
     ssl: /localhost|127\.0\.0\.1/.test(url) ? false : "require",
     max,
     idle_timeout: 20,
