@@ -63,7 +63,8 @@ export type AnalysteDeps = {
   user?: string;
 };
 
-const questionSchema = z.object({ question: z.string().trim().min(2, "Question trop courte.").max(1000, "Question trop longue (1000 caractères au plus).") });
+const QUESTION_MISSING = "Question manquante : envoyez { \"question\": \"…\" } (texte de 2 à 1000 caractères).";
+const questionSchema = z.object({ question: z.string({ error: QUESTION_MISSING }).trim().min(2, "Question trop courte.").max(1000, "Question trop longue (1000 caractères au plus).") });
 
 export const ANALYSTE_PROTOCOL = `Protocole (outils) : à chaque étape, renvoie UNE action.
 - action "describe_schema" : colonnes et descriptions des objets autorisés.
@@ -98,7 +99,7 @@ function validGraphique(g: Graphique | null, t: Tableau | null): Graphique | nul
 }
 
 export async function askAnalyste(input: unknown, deps: AnalysteDeps): Promise<AnalysteResult> {
-  const parsed = questionSchema.safeParse(input ?? {});
+  const parsed = questionSchema.safeParse(input !== null && typeof input === "object" ? input : {}, { error: () => QUESTION_MISSING });
   if (!parsed.success) return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? "Question invalide." };
   const question = parsed.data.question;
   if (!deps.client) return { ok: false, status: 503, error: DB_MISSING };

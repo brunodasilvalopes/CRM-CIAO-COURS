@@ -50,6 +50,9 @@ describe("askAnalyste — garde-fous avant le LLM", () => {
     const f = fakeLlm(step({}));
     const r = await askAnalyste(body, { client: new MemoryClient(), readonly: new FakeClient(), llm: f.llm, now: () => NOW });
     expect(r).toMatchObject({ ok: false, status: 400 });
+    // message en français, jamais le texte brut de Zod (testeur J4)
+    expect(!r.ok && r.error).toMatch(/^Question (manquante|trop courte|trop longue)/);
+    expect(!r.ok && r.error).not.toMatch(/Invalid|expected|received/i);
     expect(f.calls).toHaveLength(0);
   });
 

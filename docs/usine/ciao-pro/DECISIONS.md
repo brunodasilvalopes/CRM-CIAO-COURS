@@ -178,7 +178,7 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
     du AI SDK : même LLM injectable que revenue/ops, donc testable sans clé. Chaque étape = une génération Langfuse ;
     `trace_id` = la première, toutes dans `payload.traces`.
 61. **Garde SQL** (`lib/agents/tools.ts`) en plus des droits de l'utilisateur `analyste` : commentaires refusés,
-    `EXTRACT(… FROM …)` refusé (le `FROM` est lu comme une table ; le prompt conseille `toYear()`, `dateDiff()`),
+    `EXTRACT(… FROM …)` accepté depuis la correction J4 (voir 73 ; le prompt conseille toujours `toYear()`, `dateDiff()`),
     `FINAL` exigé sur `commandes`, `agent_actions`, `parametres`, `leads_entrants`, `x IN table` contrôlé. Un `LIMIT`
     existant est gardé tel quel, mais le code ne garde jamais plus de 200 lignes. Le délai de 10 s est appliqué par le
     code (et par `max_execution_time` de l'utilisateur).
@@ -205,3 +205,9 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
     local (port 3124) avec un admin de test dont le mot de passe local est en clair dans `playwright.config.ts`
     (jamais utilisé en prod). Contre la prod : `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`.
 72. **Cron** `0 7 * * *` (UTC) : 8 h à Paris en hiver, 9 h en été (Vercel ne gère pas les fuseaux).
+73. **Garde SQL de l'analyste, durcie après relecture J4** (décidé par Claude en autonomie, à revoir avec Bruno) :
+    tout `$` hors chaîne est refusé (heredocs ClickHouse) ; un nom de CTE ne peut pas être celui d'un objet de la base
+    (la portée des CTE n'est pas suivie) ; une référence entre parenthèses doit être une sous-requête ; après une
+    sous-requête, alias et liste à virgules sont lus ; `LIMIT n BY` n'est pas un LIMIT principal ; avec UNION /
+    INTERSECT / EXCEPT au niveau principal la requête est enveloppée (`SELECT * FROM (…) LIMIT 200`) ; FROM dans
+    une fonction (EXTRACT, trim, SUBSTRING) et ARRAY JOIN ne sont plus pris pour des tables.

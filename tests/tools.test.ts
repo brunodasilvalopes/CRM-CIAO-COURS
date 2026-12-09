@@ -60,6 +60,39 @@ describe("guardSql — refus", () => {
     expect(refused("SELECT * FROM autre_base.v_comptes")).toMatch(/autre_base/);
   });
 
+  it("contrôle la table placée après une sous-requête dans une liste à virgules (relecture J4)", () => {
+    expect(refused("SELECT * FROM (SELECT 1) AS s, comptes")).toMatch(/comptes/);
+    expect(refused("SELECT * FROM (SELECT 1) s, contacts")).toMatch(/contacts/);
+    expect(refused("SELECT * FROM (SELECT 1), comptes")).toMatch(/comptes/);
+    expect(refused("SELECT * FROM v_comptes AS a, (SELECT 1) AS b, comptes")).toMatch(/comptes/);
+    expect(refused("SELECT * FROM (SELECT 1) AS s, commandes")).toMatch(/FINAL/);
+    expect(refused("SELECT * FROM (SELECT 1) AS s JOIN comptes ON 1")).toMatch(/comptes/);
+    // référence entre parenthèses qui n'est pas une sous-requête
+    expect(refused("SELECT * FROM (system.users)")).toMatch(/parenth|system/i);
+    expect(refused("SELECT * FROM (comptes)")).toMatch(/parenth|comptes/i);
+    // la sous-requête reste analysée
+    expect(refused("SELECT * FROM (SELECT * FROM comptes) AS s, v_comptes")).toMatch(/comptes/);
+    expect(accepted("SELECT * FROM (SELECT 1 AS x) AS s, v_comptes").tables).toEqual(["v_comptes"]);
+    expect(accepted("SELECT * FROM ((SELECT nom FROM v_comptes)) AS s").tables).toEqual(["v_comptes"]);
+  });
+
+  it("refuse une CTE qui porte le nom d'une table ou vue de la base (portée des CTE, relecture J4)", () => {
+    expect(refused("SELECT * FROM comptes WHERE 1 IN (WITH comptes AS (SELECT 1 AS x) SELECT x FROM comptes)")).toMatch(/comptes/);
+    expect(refused("WITH contacts AS (SELECT 1 AS x) SELECT * FROM contacts")).toMatch(/contacts/);
+    expect(refused("SELECT * FROM commandes WHERE 1 IN (WITH commandes AS (SELECT 1 AS x) SELECT x FROM commandes)")).toMatch(/commandes/);
+    expect(refused("WITH v_comptes AS (SELECT 1 AS x) SELECT * FROM v_comptes")).toMatch(/v_comptes/);
+    accepted("WITH d AS (SELECT compte_id FROM releves) SELECT * FROM d");
+  });
+
+  it("refuse les chaînes heredoc ($tag$…$tag$) et tout $ hors chaîne (testeur J4)", () => {
+    expect(refused("SELECT $x$'$x$ AS a FROM comptes WHERE a = $x$'$x$")).toMatch(/\$/);
+    expect(refused("SELECT $x$'$x$ AS a FROM contacts FINAL WHERE a = $x$'$x$")).toMatch(/\$/);
+    expect(refused("SELECT $x$'$x$ AS a FROM commandes WHERE a = $x$'$x$")).toMatch(/\$/);
+    expect(refused("SELECT $$'$$ AS a FROM comptes WHERE a = $$'$$")).toMatch(/\$/);
+    expect(refused("SELECT a$b FROM v_comptes")).toMatch(/\$/);
+    accepted("SELECT count() FROM v_comptes WHERE nom = 'prix en $'");
+  });
+
   it("refuse les fonctions de table (url, remote, file, numbers…)", () => {
     refused("SELECT * FROM url('http://exemple.invalid/x', CSV)");
     refused("SELECT * FROM remote('h', ciao_pro.contacts)");
@@ -97,6 +130,30 @@ describe("guardSql — acceptations et LIMIT", () => {
   it("un LIMIT dans une sous-requête ne compte pas : LIMIT 200 est ajouté au niveau principal", () => {
     const g = accepted("SELECT * FROM (SELECT nom FROM v_comptes LIMIT 5)");
     expect(g.sql).toMatch(/\) LIMIT 200$|\)\nLIMIT 200$/);
+  });
+
+  it("LIMIT n BY col n'est pas un LIMIT principal : LIMIT 200 est ajouté (testeur J4)", () => {
+    expect(accepted("SELECT * FROM v_comptes LIMIT 1 BY compte_id").sql).toBe("SELECT * FROM v_comptes LIMIT 1 BY compte_id LIMIT 200");
+    expect(accepted("SELECT * FROM v_comptes LIMIT 1, 2 BY compte_id").sql).toMatch(/BY compte_id LIMIT 200$/);
+    expect(accepted("SELECT * FROM v_comptes LIMIT 1 OFFSET 2 BY compte_id").sql).toMatch(/BY compte_id LIMIT 200$/);
+    expect(accepted("SELECT * FROM v_comptes LIMIT 1 BY compte_id LIMIT 10").sql).toBe("SELECT * FROM v_comptes LIMIT 1 BY compte_id LIMIT 10");
+    expect(accepted("SELECT * FROM v_comptes LIMIT 10 OFFSET 5").sql).toBe("SELECT * FROM v_comptes LIMIT 10 OFFSET 5");
+  });
+
+  it("UNION au niveau principal : la requête entière est bornée à 200 lignes", () => {
+    const g = accepted("SELECT nom FROM v_comptes LIMIT 5 UNION ALL SELECT nom FROM v_relances");
+    expect(g.sql).toBe("SELECT * FROM (SELECT nom FROM v_comptes LIMIT 5 UNION ALL SELECT nom FROM v_relances) LIMIT 200");
+  });
+
+  it("accepte FROM à l'intérieur d'une fonction (EXTRACT, trim, SUBSTRING) et ARRAY JOIN sur une colonne (testeur J4)", () => {
+    expect(accepted("SELECT EXTRACT(DAY FROM commande_at) FROM commandes FINAL").tables).toEqual(["commandes"]);
+    expect(accepted("SELECT trim(BOTH ' ' FROM nom) FROM v_comptes").tables).toEqual(["v_comptes"]);
+    expect(accepted("SELECT SUBSTRING(nom FROM 2) FROM v_comptes").tables).toEqual(["v_comptes"]);
+    expect(accepted("SELECT * FROM v_comptes ARRAY JOIN arr").tables).toEqual(["v_comptes"]);
+    expect(accepted("SELECT * FROM v_comptes LEFT ARRAY JOIN arr AS a").tables).toEqual(["v_comptes"]);
+    // une sous-requête dans une fonction reste contrôlée
+    expect(refused("SELECT trim(BOTH ' ' FROM (SELECT nom FROM comptes)) FROM v_comptes")).toMatch(/comptes/);
+    expect(refused("SELECT toString((SELECT nom FROM contacts LIMIT 1)) FROM v_comptes")).toMatch(/contacts/);
   });
 
   it("accepte WITH (CTE), les jointures entre objets autorisés et les mots-clés dans les chaînes", () => {
