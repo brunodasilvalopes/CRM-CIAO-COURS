@@ -1,6 +1,6 @@
 /**
- * `pnpm eval <revenue|ops|analyste>` : rejoue les 10 cas de l'agent avec le VRAI modèle.
- * revenue/ops : base en mémoire (aucune écriture en base, aucun email).
+ * `pnpm eval <revenue|ops|analyste|prospection>` : rejoue les 10 cas de l'agent avec le VRAI modèle.
+ * revenue/ops/prospection : base en mémoire (aucune écriture en base, aucun email).
  * analyste : lectures sur la vraie base en lecture seule (rôle analyste, démo seedée), écritures en mémoire.
  * Code 0 si ≥ 9/10, 1 sinon, 2 si une clé ou la base manque.
  */
@@ -15,8 +15,8 @@ const SEUIL = 9;
 async function main(): Promise<number> {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
   const agent = process.argv[2];
-  if (agent !== "revenue" && agent !== "ops" && agent !== "analyste") {
-    console.error("Usage : pnpm eval <revenue|ops|analyste>");
+  if (agent !== "revenue" && agent !== "ops" && agent !== "analyste" && agent !== "prospection") {
+    console.error("Usage : pnpm eval <revenue|ops|analyste|prospection>");
     return 1;
   }
   const llm = getLlm();
@@ -32,7 +32,7 @@ async function main(): Promise<number> {
       return 2;
     }
   }
-  const { results, score, total } = readonly ? await runAnalysteEval(llm, readonly) : await runEval(agent as "revenue" | "ops", llm);
+  const { results, score, total } = readonly ? await runAnalysteEval(llm, readonly) : await runEval(agent as "revenue" | "ops" | "prospection", llm);
   for (const r of results) console.log(`${r.ok ? "✓" : "✗"} ${r.id} — ${r.titre}${r.ok ? "" : `\n    ${r.raisons.join("\n    ")}`}`);
   console.log(`\nAgent ${agent} : ${score}/${total} (seuil ${SEUIL}/10)`);
   await readonly?.close();

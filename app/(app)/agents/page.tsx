@@ -6,11 +6,14 @@ import { pageContext } from "@/lib/page";
 
 export const metadata: Metadata = { title: "Agents — Ciao Pro" };
 
-const AGENT = { revenue: "Revenue", ops: "Ops", analyste: "Analyste" } as Record<string, string>;
+const AGENT = { revenue: "Revenue", ops: "Ops", analyste: "Analyste", prospection: "Prospection" } as Record<string, string>;
 const TYPE = {
   email_reponse: "Réponse à un lead",
   email_relance: "Relance stock",
   appel_suivi: "Appel de suivi",
+  email_prospection: "Email de prospection",
+  relance_prospection: "Relance de prospection",
+  appel_prospection: "Appel de prospection",
   alerte: "Alerte",
   reponse_analyste: "Réponse analyste",
 } as Record<string, string>;

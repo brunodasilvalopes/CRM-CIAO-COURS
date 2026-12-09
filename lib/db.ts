@@ -64,6 +64,15 @@ const TABLE_DEFS = {
       "decided_at", "modele", "tokens_in", "tokens_out", "cout_usd", "version", "is_deleted",
     ],
   },
+  salles: {
+    kind: "versioned",
+    key: "compte_id",
+    system: VERSIONED_SYSTEM,
+    columns: [
+      "compte_id", "ref", "chaine", "type_salle", "decideur", "adresse", "telephone", "email", "site_web", "dirigeant",
+      "entreprise", "siren", "id_data_es", "surface_m2", "sources", "collecte_at", "version", "is_deleted",
+    ],
+  },
   parametres: {
     kind: "versioned_no_delete",
     key: "cle",

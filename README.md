@@ -14,7 +14,7 @@
 brancher la base, l'IA, les emails et Vercel.
 
 **Sommaire** — [1. La mission](#1-la-mission-en-un-schéma) · [2. Le constat](#2-le-constat) ·
-[3. Stratégie 2027](#3-stratégie-2027) · [4. Le CRM](#4-le-crm) · [5. Les 3 agents](#5-les-3-agents) ·
+[3. Stratégie 2027](#3-stratégie-2027) · [4. Le CRM](#4-le-crm) · [5. Les 4 agents](#5-les-4-agents) ·
 [6. Indicateurs](#6-indicateurs-suivis-chaque-semaine) · [7. Risques](#7-risques) · [8. Stack](#8-stack-et-livrables) ·
 [Démarrer](#démarrer-en-5-commandes-sans-aucune-clé)
 
@@ -124,7 +124,7 @@ flowchart LR
   L["📩 Leads entrants<br/>formulaire · email"] --> API
   subgraph V["App Next.js sur Vercel"]
     UI[Interface] --> API["API + règles métier<br/>score · stock · relance"]
-    API --> AG[3 agents IA]
+    API --> AG[4 agents IA]
   end
   API --> DB[("Supabase Postgres<br/>toutes les données<br/>+ coûts IA")]
   AG --> LLM[LLM]
@@ -139,15 +139,20 @@ flowchart LR
 > `agent_actions` (identifiant de trace, modèle, tokens, coût), ce qui permet toujours de croiser coûts IA et ventes
 > (KPI « coût IA par compte signé »).
 
-## 5. Les 3 agents
+## 5. Les 4 agents
 
 | Agent | Déclencheur | Ce qu'il fait | Métrique |
 |---|---|---|---|
+| 📣 Prospection | Chaque matin (jours ouvrés) | Choisit les salles à contacter, rédige le premier email, relance à J+5, appel à J+12 | Salles contactées par semaine, taux de réponse |
 | 🎯 Revenue | Un lead écrit | Classe, remplit la fiche, rédige la réponse | Réponse en moins d'1 h |
 | 🔁 Ops | Chaque matin à 8 h | Repère les ruptures à venir, rédige la relance | Taux de 2e commande |
 | 📊 Analyste | Une question de l'équipe | Interroge la base en lecture seule | 9 réponses justes sur 10 |
 
 **Règle d'or : le code calcule (score, prix, quantité), l'IA rédige, un humain valide tout envoi.**
+
+Les trois premiers agents réagissent ; **l'agent prospection est le seul qui écrit en premier**. Il part d'une base
+de 147 salles d'Île-de-France qui ont chacune leur propre email (On Air, Keepcool, Neoness, Magic Form,
+indépendantes et CrossFit), avec la source de chaque information.
 
 ### Parcours type
 
@@ -289,6 +294,33 @@ et rédige ; le code calcule, contrôle et propose.
   `agent_actions` (visible dans `/agents` et le tableau de bord).
 - **Évaluations** — `pnpm eval revenue` / `pnpm eval ops` rejouent les 10 cas de `evals/*.json` (séquence complète,
   base en mémoire, aucun email) avec le vrai modèle : code 0 si ≥ 9/10, 1 sinon, 2 sans clé.
+
+## Agent prospection (Phase 4 bis)
+Le seul agent qui écrit en premier. Séquence code → LLM → code, comme les autres.
+- **Base des salles** — `pnpm db:import-salles data/salles.csv [--dry-run]` importe l'export CSV du tableur des
+  salles (fichier réel : dans `data/`, ignoré par git, jamais commité) en `comptes` (`nouveau`, source
+  `prospection`) + `contacts` + `salles` (chaîne, type, décideur, adresse, téléphone, dirigeant, SIREN, source de
+  chaque information en JSON). Email = celui lu sur le site de la salle, jamais deviné ; jetables refusés ;
+  `opposition_prospection = oui` → contact opposé ; ids déterministes (relancer n'ajoute rien). Rapport :
+  `data/import-salles-report.md`. Fichier fictif de test : `tests/fixtures/salles-fictif.csv`.
+- **Choix (code)** — comptes `nouveau` avec email direct, triés par score ; un envoi par adresse ; au plus
+  `prospection_max_jour` (20) par jour ; un seul email pour une chaîne à achats centralisés
+  (`prospection_chaines_centralisees` : Basic-Fit, Neoness, CMG), à faire suivre au siège ; opposés, mineurs et
+  exclusivités exclus avant tout appel à l'IA.
+- **Rédaction (LLM)** — premier email de 120 mots maximum, vouvoiement, test gratuit (dégustation + carton
+  d'essai), angle selon le type : low-cost → volume et marge ; premium → ingrédients naturels ; CrossFit →
+  performance ; indépendante → simplicité, le gérant décide seul ; milieu de gamme → boisson qui plaît aux
+  18–34 ans. Jamais de prix : `{{OFFRE_PRO}}`.
+- **Contrôle (code)** — garde anti-prix/remise/délai, longueur, vouvoiement ; offre, signature et lien d'opposition
+  ajoutés par le code → `agent_actions` (`email_prospection`, `proposee`).
+- **Après « Valider » dans /aujourdhui** — limite du jour revérifiée ; **mode test par défaut**
+  (`PROSPECTION_TEST_MODE=true`) : l'email part vers `PROSPECTION_TEST_EMAIL` avec `[TEST]` dans l'objet et le vrai
+  destinataire rappelé en tête (refus si la boîte de test est vide) ; statut → `contacte` ; relance proposée à J+5
+  (texte du code), appel à J+12, arrêtés dès que la salle répond. Les réponses passent par l'agent revenue
+  (collées dans /leads) ; une réponse « STOP » met le contact en opposition, en code, sans appel à l'IA.
+- **Lancer** — cron `GET /api/cron/prospection` (jours ouvrés, `Authorization: Bearer $CRON_SECRET`) ou
+  `pnpm prospection` (une fois). **Évaluer** — `pnpm eval prospection` (10 cas de `evals/prospection.json`, base en
+  mémoire, aucun email).
 
 ## Analyste, tableau de bord, agents, finition (J4)
 - **Analyste** — `POST /api/analyste` `{question}` (session obligatoire, tout rôle ; 401 sinon, sans lire le corps)

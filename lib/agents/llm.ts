@@ -8,7 +8,7 @@ import { z } from "zod";
 import { costUsd, estimateMaxCost, modelName } from "./pricing";
 
 export type LlmRequest<T> = {
-  agent: "revenue" | "ops" | "analyste";
+  agent: "revenue" | "ops" | "analyste" | "prospection";
   model: string;
   system: string;
   prompt: string;

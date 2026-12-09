@@ -12,6 +12,7 @@ import { run } from "../queries";
 import { decideAction, type DecideDeps } from "./actions";
 import { askAnalyste, type AnalysteDeps } from "./analyste";
 import { runOps, type OpsDeps } from "./ops";
+import { runProspection, type ProspectionDeps } from "./prospection";
 import { handleLead, type RevenueDeps } from "./revenue";
 
 type Env = Record<string, string | undefined>;
@@ -87,6 +88,18 @@ export async function cronOpsGet(req: Request, client: DbClient | null, env: Env
     return json({ ok: true, ...summary });
   } catch (e) {
     return unexpected("GET /api/cron/ops", e);
+  }
+}
+
+// --- GET /api/cron/prospection --------------------------------------------------------------------------------
+export async function cronProspectionGet(req: Request, client: DbClient | null, env: Env = process.env, deps: ProspectionDeps = {}): Promise<Response> {
+  if (!cronAuthorized(req.headers.get("authorization"), env.CRON_SECRET)) return json({ ok: false, error: "Non autorisé." }, 401);
+  if (!client) return json({ ok: false, error: DB_MISSING }, 503);
+  try {
+    const summary = await runProspection(client, { env, ...deps });
+    return json({ ok: true, ...summary });
+  } catch (e) {
+    return unexpected("GET /api/cron/prospection", e);
   }
 }
 

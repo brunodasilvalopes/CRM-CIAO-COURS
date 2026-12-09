@@ -23,6 +23,10 @@ const LABELS: Record<ParamKey, string> = {
   budget_ia_run_usd: "Budget IA par exécution ($)",
   score_poids: "Poids du score (JSON)",
   score_seuils: "Seuils des classes A/B (JSON)",
+  prospection_max_jour: "Prospection : emails maximum par jour",
+  prospection_relance_jours: "Prospection : relance après (jours)",
+  prospection_appel_jours: "Prospection : appel après (jours)",
+  prospection_chaines_centralisees: "Prospection : chaînes à achats centralisés (JSON)",
 };
 
 export default async function ParametresPage() {

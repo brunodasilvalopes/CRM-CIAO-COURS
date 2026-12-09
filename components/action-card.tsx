@@ -14,6 +14,9 @@ const TYPE_LABEL: Record<string, string> = {
   email_reponse: "Réponse à un lead",
   email_relance: "Relance stock",
   appel_suivi: "Suivi sans relevé",
+  email_prospection: "Prospection : premier email",
+  relance_prospection: "Prospection : relance",
+  appel_prospection: "Prospection : appel",
   alerte: "Alerte",
 };
 

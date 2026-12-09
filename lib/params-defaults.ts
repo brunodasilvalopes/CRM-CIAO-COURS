@@ -20,6 +20,10 @@ export const PARAM_DEFAULTS = {
     hypothese: true,
   },
   score_seuils: { valeur: '{"A":70,"B":40}', hypothese: true },
+  prospection_max_jour: { valeur: "20", hypothese: false },
+  prospection_relance_jours: { valeur: "5", hypothese: false },
+  prospection_appel_jours: { valeur: "12", hypothese: false },
+  prospection_chaines_centralisees: { valeur: '["Basic-Fit","Neoness","CMG Sports Club"]', hypothese: true },
 } as const;
 
 export type ParamKey = keyof typeof PARAM_DEFAULTS;

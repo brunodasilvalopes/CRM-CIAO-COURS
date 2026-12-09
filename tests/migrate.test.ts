@@ -23,10 +23,10 @@ describe("splitSql", () => {
     expect(splitSql("SELECT 'l''apostrophe; ok'")).toEqual(["SELECT 'l''apostrophe; ok'"]);
   });
 
-  it("ordre : 8 tables, index, INSERT, 6 vues d'entités + 4 vues métier, droits de l'analyste", () => {
+  it("ordre : 9 tables, index, INSERT, 7 vues d'entités + 4 vues métier, droits de l'analyste", () => {
     expect(statements[0]).toMatch(/^CREATE TABLE IF NOT EXISTS ciao_pro\.comptes_versions/);
-    expect(statements.filter((s) => s.startsWith("CREATE TABLE IF NOT EXISTS"))).toHaveLength(8);
-    expect(statements.filter((s) => s.startsWith("CREATE OR REPLACE VIEW"))).toHaveLength(10);
+    expect(statements.filter((s) => s.startsWith("CREATE TABLE IF NOT EXISTS"))).toHaveLength(9);
+    expect(statements.filter((s) => s.startsWith("CREATE OR REPLACE VIEW"))).toHaveLength(11);
     const firstView = statements.findIndex((s) => s.startsWith("CREATE OR REPLACE VIEW"));
     const insert = statements.findIndex((s) => s.startsWith("INSERT INTO"));
     expect(insert).toBeLessThan(firstView);
@@ -36,6 +36,19 @@ describe("splitSql", () => {
   it("idempotent : pas de CREATE sans IF NOT EXISTS / OR REPLACE, INSERT avec ON CONFLICT DO NOTHING", () => {
     for (const s of statements.filter((x) => x.startsWith("CREATE"))) expect(s).toMatch(/^CREATE (TABLE|INDEX) IF NOT EXISTS|^CREATE OR REPLACE VIEW/);
     expect(statements.find((s) => s.startsWith("INSERT"))).toMatch(/ON CONFLICT \(cle, version\) DO NOTHING$/);
+  });
+
+  it("statut `contacte` : la contrainte est reposée (DROP IF EXISTS puis ADD) pour les bases existantes", () => {
+    const drop = statements.findIndex((s) => /^ALTER TABLE ciao_pro\.comptes_versions DROP CONSTRAINT IF EXISTS statut_valide$/.test(s));
+    const add = statements.findIndex((s) => s.startsWith("ALTER TABLE ciao_pro.comptes_versions ADD CONSTRAINT statut_valide"));
+    expect(drop).toBeGreaterThan(0);
+    expect(add).toBe(drop + 1);
+    expect(statements[add]).toContain("'contacte'");
+  });
+
+  it("l'analyste n'a aucun accès à la table des salles (dirigeants, emails)", () => {
+    const grants = statements.filter((s) => s.startsWith("GRANT SELECT")).join("\n");
+    expect(grants).not.toMatch(/salles/);
   });
 
   it("aucun UPDATE ni DELETE dans le schéma", () => {

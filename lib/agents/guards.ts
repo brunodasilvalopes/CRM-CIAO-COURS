@@ -71,6 +71,11 @@ export function opsViolations(text: string): string[] {
   return violations(text, OPS_RULES);
 }
 
+/** Prospection : ni prix, ni remise, ni délai chiffré (l'offre vient de {{OFFRE_PRO}}, écrite par le code). */
+export function prospectionViolations(text: string): string[] {
+  return violations(text, REVENUE_RULES);
+}
+
 export function wordCount(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }

@@ -12,10 +12,20 @@ import { buildEmail, getSender, type Sender } from "../email";
 import { getParams } from "../params";
 import { run } from "../queries";
 import { can, isRole } from "../roles";
+import { isValidEmail } from "../rules/quality";
 import { addDays, parisDateToInstant, parisDay, toDate } from "../rules/dates";
+import { nextStep, PROSPECTION_EMAIL_TYPES, prospectionTestMode, TEST_EMAIL_MISSING, toTestEmail } from "./prospection-envoi";
 
-export type Agent = "revenue" | "ops" | "analyste";
-export type ActionType = "email_reponse" | "email_relance" | "appel_suivi" | "alerte" | "reponse_analyste";
+export type Agent = "revenue" | "ops" | "analyste" | "prospection";
+export type ActionType =
+  | "email_reponse"
+  | "email_relance"
+  | "appel_suivi"
+  | "alerte"
+  | "reponse_analyste"
+  | "email_prospection"
+  | "relance_prospection"
+  | "appel_prospection";
 export type ActionStatut = "proposee" | "validee" | "rejetee" | "envoyee" | "erreur";
 
 /** Contenu JSON de agent_actions.payload. `to`/`contact_id` présents = un email partira après validation. */
@@ -238,6 +248,27 @@ async function decide(
     return { ok: false, status: 503, error: e instanceof Error ? e.message : "Lien d'opposition impossible à construire." };
   }
 
+  // Prospection : limite d'envois par jour et mode test (boîte de test, [TEST] dans l'objet), vérifiés AVANT le oui.
+  const agent = str(action.agent);
+  if (agent === "prospection") {
+    const env = deps.env ?? process.env;
+    const params = await getParams(client);
+    const today = parisDay(now);
+    const sentToday = (await run(client, "actions_de_l_agent", { agent: "prospection" })).filter((r) => {
+      const d = toDate(r.decided_at);
+      return (PROSPECTION_EMAIL_TYPES as readonly string[]).includes(str(r.type)) && ["validee", "envoyee"].includes(str(r.statut)) && !!d && parisDay(d) === today;
+    }).length;
+    if (sentToday >= params.values.prospection_max_jour) {
+      return { ok: false, status: 409, error: `Limite de ${params.values.prospection_max_jour} emails de prospection par jour atteinte : validez demain.` };
+    }
+    if (prospectionTestMode(env)) {
+      const box = (env.PROSPECTION_TEST_EMAIL ?? "").trim();
+      if (!isValidEmail(box)) return { ok: false, status: 503, error: TEST_EMAIL_MISSING };
+      email = toTestEmail(email, box);
+      payload.mode_test = true;
+    }
+  }
+
   // 1. Le oui humain est écrit AVANT tout envoi.
   await updateVersion(client, "agent_actions", id, { statut: "validee", payload: JSON.stringify(payload), ...decided });
 
@@ -278,10 +309,21 @@ async function afterSend(client: DbClient, agent: string, compteId: string, lead
     }
     if (payload.offre_incluse === true) {
       const c = (await run(client, "compte_courant", { id: compteId }))[0];
-      if (c && ["nouveau", "qualifie"].includes(mapCompte(c).statut)) {
+      if (c && ["nouveau", "contacte", "qualifie"].includes(mapCompte(c).statut)) {
         await updateVersion(client, "comptes", compteId, { statut: "offre_envoyee", modifie_par: who });
         await logActivite(client, compteId, now, "changement_statut", `Statut : ${mapCompte(c).statut} → offre_envoyee (offre envoyée).`, "system");
       }
+    }
+    return;
+  }
+  if (agent === "prospection") {
+    const params = await getParams(client);
+    const type = payload.relance === true ? "relance_prospection" : "email_prospection";
+    await logActivite(client, compteId, now, "email", `${type === "email_prospection" ? "Email de prospection" : "Relance de prospection"} envoyé${payload.mode_test ? " (mode test : parti vers la boîte de test)" : ""} : « ${payload.objet} ».`, who, nextStep(type, params, now));
+    const c = (await run(client, "compte_courant", { id: compteId }))[0];
+    if (c && mapCompte(c).statut === "nouveau") {
+      await updateVersion(client, "comptes", compteId, { statut: "contacte", modifie_par: who });
+      await logActivite(client, compteId, now, "changement_statut", "Statut : nouveau → contacte (email de prospection envoyé).", "system");
     }
     return;
   }

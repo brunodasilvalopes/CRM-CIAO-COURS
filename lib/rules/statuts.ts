@@ -4,11 +4,12 @@
  */
 import { calendarDaysBetween } from "./dates";
 
-export const STATUTS = ["nouveau", "qualifie", "offre_envoyee", "premiere_commande", "recommande", "a_risque", "perdu"] as const;
+export const STATUTS = ["nouveau", "contacte", "qualifie", "offre_envoyee", "premiere_commande", "recommande", "a_risque", "perdu"] as const;
 export type Statut = (typeof STATUTS)[number];
 
 export const STATUT_LABEL: Record<Statut, string> = {
   nouveau: "Nouveau",
+  contacte: "Contacté",
   qualifie: "Qualifié",
   offre_envoyee: "Offre envoyée",
   premiere_commande: "1re commande",

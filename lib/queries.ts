@@ -218,6 +218,32 @@ export const QUERIES: NamedQuery[] = [
           LIMIT 200`,
     params: {},
   },
+  // --- Agent prospection (une table par requête : rejouable sur la base en mémoire des évaluations) ---
+  {
+    name: "comptes_par_statut",
+    sql: "SELECT * FROM ciao_pro.comptes WHERE statut = {statut}",
+    params: { statut: "nouveau" },
+  },
+  {
+    name: "salles_toutes",
+    sql: "SELECT * FROM ciao_pro.salles",
+    params: {},
+  },
+  {
+    name: "contacts_tous",
+    sql: "SELECT * FROM ciao_pro.contacts",
+    params: {},
+  },
+  {
+    name: "actions_de_l_agent",
+    sql: "SELECT * FROM ciao_pro.agent_actions WHERE agent = {agent}",
+    params: { agent: "prospection" },
+  },
+  {
+    name: "leads_rattaches",
+    sql: "SELECT * FROM ciao_pro.leads_entrants WHERE compte_id IS NOT NULL",
+    params: {},
+  },
 ];
 
 const BY_NAME = new Map(QUERIES.map((q) => [q.name, q]));
