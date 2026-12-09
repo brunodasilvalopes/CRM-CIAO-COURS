@@ -18,3 +18,4 @@ next-env.d.ts
 /build
 .pnpm-debug.log*
 .playwright-cli/
+.vercel
