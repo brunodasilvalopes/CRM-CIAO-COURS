@@ -22,8 +22,8 @@ export type Llm = <T>(req: LlmRequest<T>) => Promise<LlmResult<T>>;
 
 type Env = Record<string, string | undefined>;
 
-export const DEFAULT_MODEL_FAST = "anthropic:claude-haiku-5-5";
-export const DEFAULT_MODEL_SMART = "anthropic:claude-sonnet-5-5";
+export const DEFAULT_MODEL_FAST = "openai:gpt-5.4-mini";
+export const DEFAULT_MODEL_SMART = "openai:gpt-5.4";
 
 export function modelFast(env: Env = process.env): string {
   return env.MODEL_FAST || DEFAULT_MODEL_FAST;
@@ -33,7 +33,7 @@ export function modelSmart(env: Env = process.env): string {
   return env.MODEL_SMART || DEFAULT_MODEL_SMART;
 }
 
-export const LLM_MISSING = "IA non configurée : renseignez ANTHROPIC_API_KEY (aucun appel effectué).";
+export const LLM_MISSING = "IA non configurée : renseignez OPENAI_API_KEY ou ANTHROPIC_API_KEY (aucun appel effectué).";
 
 export type LlmUsageNumbers = { tokensIn: number; tokensOut: number; costUsd: number };
 const NO_USAGE: LlmUsageNumbers = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
@@ -86,17 +86,31 @@ export function estimateRequestCost(model: string, system: string, prompt: strin
   return estimateMaxCost(model, [system, prompt, schemaText], maxOutputTokens);
 }
 
+/** Vrai si une clé IA (OpenAI ou Anthropic) est configurée. */
+export function llmConfigured(env: Env = process.env): boolean {
+  return Boolean(env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY);
+}
+
 /** LLM réel, ou null sans clé. */
 export function getLlm(env: Env = process.env): Llm | null {
-  const apiKey = env.ANTHROPIC_API_KEY;
-  if (!apiKey) return null;
+  if (!llmConfigured(env)) return null;
   return async <T>(req: LlmRequest<T>): Promise<LlmResult<T>> => {
-    const [provider] = req.model.split(":");
-    if (req.model.includes(":") && provider !== "anthropic") {
-      throw new LlmCallError(`Fournisseur non pris en charge : ${provider} (seul anthropic est branché).`, "");
+    const provider = req.model.includes(":") ? req.model.split(":")[0] : "anthropic";
+    const { generateText, Output } = await import("ai");
+    let factory: (name: string) => Parameters<typeof generateText>[0]["model"];
+    if (provider === "openai") {
+      if (!env.OPENAI_API_KEY) throw new LlmCallError("OPENAI_API_KEY absente pour un modèle openai.", "");
+      const { createOpenAI } = await import("@ai-sdk/openai");
+      const openai = createOpenAI({ apiKey: env.OPENAI_API_KEY });
+      factory = (n) => openai(n);
+    } else if (provider === "anthropic") {
+      if (!env.ANTHROPIC_API_KEY) throw new LlmCallError("ANTHROPIC_API_KEY absente pour un modèle anthropic.", "");
+      const { createAnthropic } = await import("@ai-sdk/anthropic");
+      const anthropic = createAnthropic({ apiKey: env.ANTHROPIC_API_KEY });
+      factory = (n) => anthropic(n);
+    } else {
+      throw new LlmCallError(`Fournisseur non pris en charge : ${provider} (anthropic ou openai).`, "");
     }
-    const [{ generateText, Output }, { createAnthropic }] = await Promise.all([import("ai"), import("@ai-sdk/anthropic")]);
-    const anthropic = createAnthropic({ apiKey });
     const name = modelName(req.model);
     let traceId = "";
     try {
@@ -104,7 +118,7 @@ export function getLlm(env: Env = process.env): Llm | null {
         { name: `agent-${req.agent}`, model: name, input: { system: req.system, prompt: req.prompt }, metadata: { agent: req.agent } },
         async (end) => {
           const r = await generateText({
-            model: anthropic(name),
+            model: factory(name),
             system: req.system,
             prompt: req.prompt,
             output: Output.object({ schema: req.schema }),

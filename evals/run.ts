@@ -22,7 +22,7 @@ async function main(): Promise<number> {
   }
   const llm = getLlm();
   if (!llm) {
-    console.error("Clé ANTHROPIC_API_KEY absente : évaluation impossible (renseignez-la dans .env.local).");
+    console.error("Clé IA absente (OPENAI_API_KEY ou ANTHROPIC_API_KEY) : évaluation impossible (renseignez-la dans .env.local).");
     return 2;
   }
   let readonly = null;

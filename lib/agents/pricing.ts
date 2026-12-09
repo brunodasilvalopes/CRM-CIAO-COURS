@@ -8,6 +8,8 @@ export const TARIFS: Record<string, Tarif> = {
   "claude-haiku-5-5": { input: 1, output: 5 },
   "claude-sonnet-5-5": { input: 3, output: 15 },
   "claude-opus-5-5": { input: 15, output: 75 },
+  "gpt-5.4-mini": { input: 0.75, output: 4.5 },
+  "gpt-5.4": { input: 2.5, output: 15 },
 };
 
 export const TARIFS_HYPOTHESE = true;

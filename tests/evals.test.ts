@@ -62,9 +62,9 @@ describe("évaluations (LLM simulé)", () => {
   });
 
   it("pnpm eval revenue sans clé : message clair, code 2", () => {
-    const env = { ...process.env, ANTHROPIC_API_KEY: "" };
+    const env = { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" };
     const r = spawnSync("pnpm", ["-s", "exec", "tsx", "evals/run.ts", "revenue"], { encoding: "utf8", env });
     expect(r.status).toBe(2);
-    expect(r.stderr).toContain("Clé ANTHROPIC_API_KEY absente");
+    expect(r.stderr).toContain("Clé IA absente");
   }, 30_000);
 });

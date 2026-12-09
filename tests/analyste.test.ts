@@ -99,7 +99,7 @@ describe("askAnalyste — boucle d'outils", () => {
     expect(ro.queries[0].query).toMatch(/LIMIT 200$/);
     // le résultat de la requête est renvoyé au modèle à l'étape suivante
     expect(f.calls[1].prompt).toContain("Salle Fictive A");
-    expect(f.calls[0].model).toBe("anthropic:claude-sonnet-5-5");
+    expect(f.calls[0].model).toBe("openai:gpt-5.4");
     const a = actions(client);
     expect(a).toHaveLength(1);
     expect(a[0]).toMatchObject({ agent: "analyste", type: "reponse_analyste", statut: "envoyee", trace_id: "trace-simulee", tokens_in: 2000, tokens_out: 200 });
@@ -203,7 +203,7 @@ describe("POST /api/analyste", () => {
   });
 
   it("avec session mais sans clé ni base : 503 JSON, jamais de 500", async () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubEnv("ANTHROPIC_API_KEY", ""); vi.stubEnv("OPENAI_API_KEY", "");
     const req = new Request("http://x/api/analyste", { method: "POST", body: JSON.stringify({ question: "Q ?" }) });
     const res = await analystePost(req, { user: { role: "direction", email: "d@example.com" } }, { client: null, readonly: null });
     expect(res.status).toBe(503);

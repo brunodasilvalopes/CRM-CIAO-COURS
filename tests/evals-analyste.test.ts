@@ -60,14 +60,14 @@ describe("évaluations analyste", () => {
   });
 
   it("pnpm eval analyste sans clé : message clair, code 2", () => {
-    const env = { ...process.env, ANTHROPIC_API_KEY: "" };
+    const env = { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" };
     const r = spawnSync("pnpm", ["-s", "exec", "tsx", "evals/run.ts", "analyste"], { encoding: "utf8", env });
     expect(r.status).toBe(2);
-    expect(r.stderr).toContain("Clé ANTHROPIC_API_KEY absente");
+    expect(r.stderr).toContain("Clé IA absente");
   }, 30_000);
 
   it("pnpm eval analyste avec clé mais sans base lecture seule : message clair, code 2, aucun appel", () => {
-    const env = { ...process.env, ANTHROPIC_API_KEY: "cle-de-test-non-utilisee", CLICKHOUSE_URL: "", CLICKHOUSE_READONLY_PASSWORD: "" };
+    const env = { ...process.env, ANTHROPIC_API_KEY: "cle-de-test-non-utilisee", OPENAI_API_KEY: "", CLICKHOUSE_URL: "", CLICKHOUSE_READONLY_PASSWORD: "" };
     const r = spawnSync("pnpm", ["-s", "exec", "tsx", "evals/run.ts", "analyste"], { encoding: "utf8", env });
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("Base en lecture seule absente");
