@@ -11,7 +11,7 @@ const ACTION = { email_relance: "Relance stock", appel_suivi: "Appel de suivi", 
 
 /**
  * Comptes clients triés par jours de stock, avec quantité suggérée (calculée en code).
- * La validation des relances proposées par l'agent ops arrive avec l'agent (jalon J3) : ici, on ouvre la fiche.
+ * Les relances rédigées par l'agent ops (cron 8 h) se valident dans /aujourdhui (lien en tête de page).
  */
 export default async function RelancesPage() {
   const ctx = await pageContext("/relances");
@@ -33,7 +33,10 @@ export default async function RelancesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-semibold">Relances</h1>
         <span className="text-sm text-muted-foreground">
-          {aFaire} action(s) aujourd&apos;hui · {items.length} client(s)
+          {aFaire} action(s) aujourd&apos;hui · {items.length} client(s) ·{" "}
+          <Link href="/aujourdhui" className="underline">
+            valider les relances rédigées
+          </Link>
         </span>
       </div>
       {items.length === 0 ? (

@@ -51,3 +51,29 @@ pnpm db:import data/CiaoEnergy-leads.csv
   Sans base : « Base non configurée », formulaires désactivés.
 - `pnpm test:coverage` : couverture ; `tests/v-rythme.test.ts` compare code et vue sur la démo (ne tourne qu'avec
   `CLICKHOUSE_URL`).
+
+## Agents revenue et ops, validation humaine (J3)
+Séquence code → LLM → code (`lib/agents/`). Le LLM ne voit jamais de prix et ne décide de rien : il classe, extrait
+et rédige ; le code calcule, contrôle et propose.
+- **Revenue** — `POST /api/leads` (formulaire public, JSON `{email, nom?, message, canal?, nom_lieu?, ville?}`) ou
+  « Coller un email reçu » dans `/leads`. Avant le LLM : qualité (jetable → spam), compte existant, opposition,
+  exclusion, budget. Après : upsert compte/contact, exclusions + score, commercial attribué (le moins chargé), offre
+  pro écrite par le code depuis `parametres` (`{{OFFRE_PRO}}`), garde anti-prix (prix, remise, délai chiffré →
+  alerte) → action `email_reponse` en `proposee`.
+- **Ops** — `GET /api/cron/ops` avec `Authorization: Bearer $CRON_SECRET` (401 si le secret est vide) : statuts
+  automatiques, relances calculées en code, opposés et perdus exclus, budget ; le LLM rédige seulement ; garde
+  anti-prix et anti-quantité en dur (seul `{{QUANTITE}}`, remplacé par la quantité du code) → `email_relance` ou
+  `appel_suivi` en `proposee`. Un second passage ne crée pas de doublon.
+- **Décision humaine** — `/aujourdhui` (cartes ActionCard : Valider `V`, Modifier `E`, Rejeter `R`) appelle
+  `POST /api/actions/[id]/valider|rejeter` (session obligatoire, rôles commercial/ops/admin). `validee` est écrit
+  avant l'envoi ; Resend si `RESEND_API_KEY` + `EMAIL_FROM` (→ `envoyee`), sinon **envoi simulé** (reste `validee`).
+- **Opposition** — chaque email reçoit un lien signé HMAC (`AUTH_SECRET`) vers `/api/opposition/<jeton>` : le GET
+  affiche une confirmation (n'écrit rien, résiste aux scanners de liens), seul le POST enregistre l'opposition.
+- **Budgets** — avant chaque appel, coût maximal estimé (entrée/4 + plafond de sortie, tarifs `lib/agents/pricing.ts`,
+  hypothèse) comparé à `budget_ia_run_usd` et au cumul du jour + estimation contre `budget_ia_jour_usd` → sinon
+  0 appel et une alerte. Sans `ANTHROPIC_API_KEY` : alerte « IA non configurée », aucune exception.
+- **Traçage** — `instrumentation.ts` branche Langfuse (OpenTelemetry, `@langfuse/otel`) seulement si
+  `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` sont là ; chaque appel LLM = un span « generation » ; `trace_id`,
+  tokens et coût sont écrits dans `agent_actions`.
+- **Évaluations** — `pnpm eval revenue` / `pnpm eval ops` rejouent les 10 cas de `evals/*.json` (séquence complète,
+  base en mémoire, aucun email) avec le vrai modèle : code 0 si ≥ 9/10, 1 sinon, 2 sans clé.

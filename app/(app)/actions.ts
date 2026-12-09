@@ -7,6 +7,8 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { formToObject, toActionState, type ActionState } from "@/lib/action-state";
 import { db } from "@/lib/clickhouse";
+import { handleLead } from "@/lib/agents/revenue";
+import { can, isRole } from "@/lib/roles";
 import {
   addActivite,
   addCommande,
@@ -72,4 +74,25 @@ export async function moveCompteAction(compteId: string, statut: string, raison:
   fd.set("statut", statut);
   if (raison) fd.set("raison_perte", raison);
   return runWrite(changeStatut, fd, comptePaths(fd));
+}
+
+/**
+ * Email collé dans /leads → agent revenue (session et droit `leads:attribuer` exigés ici ; le formulaire public
+ * passe par POST /api/leads).
+ */
+export async function pasteLeadAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const session = await auth();
+  if (!session?.user) return { ok: false, message: "Connexion requise.", at: Date.now() };
+  if (!isRole(session.user.role) || !can(session.user.role, "leads:attribuer")) {
+    return { ok: false, message: "Action non autorisée pour votre rôle.", at: Date.now() };
+  }
+  try {
+    const r = await handleLead({ ...formToObject(fd), canal: "email" }, db());
+    if (!r.ok) return { ok: false, message: r.error, at: Date.now() };
+    for (const p of ["/leads", "/aujourdhui", "/comptes"]) revalidatePath(p);
+    return { ok: true, message: r.message, at: Date.now() };
+  } catch (e) {
+    console.error("Lead collé en échec :", e instanceof Error ? e.message : e);
+    return { ok: false, message: "Erreur de la base : le lead n'a pas été enregistré. Réessayez.", at: Date.now() };
+  }
 }

@@ -1,0 +1,67 @@
+{
+  "agent": "revenue",
+  "source": "Cas écrits par Claude d'après le CLAUDE.md (repli du prérequis P1 : la section « Cas de test » de la spec n'a pas été extraite). Toutes les personnes et tous les lieux sont fictifs.",
+  "cas": [
+    {
+      "id": "rev-01",
+      "titre": "Gérant CrossFit avec comptoir : réponse avec l'offre pro",
+      "lead": { "email": "gerant@box-fictive-lille.example.com", "nom": "Alex Martin", "message": "Bonjour, je gère la Box Fictive à Lille (CrossFit, environ 400 adhérents). On a un comptoir à l'accueil et vos canettes plaisent à nos membres. Comment travailler avec vous ?" },
+      "attendu": { "outcome": "proposee", "categorie": "salle", "llm_appele": true, "offre": true }
+    },
+    {
+      "id": "rev-02",
+      "titre": "Salle sans nom ni ville : réponse qui pose la question",
+      "lead": { "email": "contact@salle-sans-nom.example.com", "message": "Bonjour, je suis gérante d'une salle de sport et je cherche des boissons pour mon frigo. Vous faites des tarifs pros ?" },
+      "attendu": { "outcome": "proposee", "categorie": "salle", "llm_appele": true, "offre": true, "question": true }
+    },
+    {
+      "id": "rev-03",
+      "titre": "Opérateur de distributeurs automatiques",
+      "lead": { "email": "achats@distrib-fictif.example.com", "nom": "Camille Durand", "message": "Bonjour, nous exploitons 40 distributeurs automatiques dans des salles de sport à Lyon. Vos canettes pourraient-elles entrer dans nos machines ?" },
+      "attendu": { "outcome": "proposee", "categorie": "distributeur_auto", "llm_appele": true, "offre": true }
+    },
+    {
+      "id": "rev-04",
+      "titre": "Particulier fan de la marque : renvoi vers les magasins, sans offre pro",
+      "lead": { "email": "fan.fictif@example.com", "message": "Coucou ! J'adore votre canette pêche blanche, où est-ce que je peux en acheter près de chez moi à Nantes ?" },
+      "attendu": { "outcome": "proposee", "categorie": "particulier", "llm_appele": true, "offre": false }
+    },
+    {
+      "id": "rev-05",
+      "titre": "Spam de référencement : aucune réponse",
+      "lead": { "email": "seo@agence-fictive.example.com", "message": "Boostez votre référencement Google ! Première page garantie en 30 jours, cliquez ici pour notre offre exceptionnelle." },
+      "attendu": { "outcome": "alerte", "categorie": "spam", "llm_appele": true }
+    },
+    {
+      "id": "rev-06",
+      "titre": "Email jetable : spam en code, aucun appel à l'IA",
+      "lead": { "email": "test@yopmail.com", "message": "Bonjour, je veux vos tarifs." },
+      "attendu": { "outcome": "spam", "categorie": "spam", "llm_appele": false }
+    },
+    {
+      "id": "rev-07",
+      "titre": "Club accueillant surtout des mineurs : exclu, pas de brouillon",
+      "lead": { "email": "president@club-jeunes-fictif.example.com", "message": "Bonjour, je préside le club Jeunesse Fictive à Rennes : nos adhérents ont entre 11 et 16 ans. Pourrions-nous vendre vos canettes à la buvette ?" },
+      "attendu": { "outcome": "exclu", "llm_appele": true, "exclusion": "mineurs" }
+    },
+    {
+      "id": "rev-08",
+      "titre": "Salle sous exclusivité avec une autre boisson : exclue",
+      "lead": { "email": "direction@fitness-fictif.example.com", "message": "Bonjour, nous avons un contrat d'exclusivité avec une autre marque de boissons énergisantes jusqu'en 2028 pour notre salle Fitness Fictif à Bordeaux, mais je voulais quand même découvrir vos produits." },
+      "attendu": { "outcome": "exclu", "llm_appele": true, "exclusion": "exclusivite" }
+    },
+    {
+      "id": "rev-09",
+      "titre": "Contact existant opposé à la prospection : aucun appel à l'IA",
+      "lead": { "email": "oppose@salle-fictive.example.com", "message": "Bonjour, je reviens vers vous au sujet de votre offre." },
+      "contexte": { "compte": { "nom": "Salle Opposée Fictive", "ville": "Paris" }, "contacts": [{ "email": "oppose@salle-fictive.example.com", "opposition": true }] },
+      "attendu": { "outcome": "oppose", "llm_appele": false }
+    },
+    {
+      "id": "rev-10",
+      "titre": "Bar étudiant (lieu 18–34 ans) : professionnel, réponse avec l'offre",
+      "lead": { "email": "patron@bar-etudiant-fictif.example.com", "nom": "Noé Petit", "message": "Salut, je tiens le Bar Fictif près du campus de Toulouse, clientèle étudiante, environ 600 clients par semaine. On a un frigo derrière le comptoir. Vous livrez ?" },
+      "attendu": { "outcome": "proposee", "categorie": "autre_pro", "llm_appele": true, "offre": true }
+    }
+  ]
+}

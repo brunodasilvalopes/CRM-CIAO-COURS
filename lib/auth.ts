@@ -5,6 +5,7 @@
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { isRole, type Role } from "./roles";
+import { authSecret } from "./auth-secret";
 import { loadUsers, verifyCredentials } from "./users";
 
 declare module "next-auth" {
@@ -16,12 +17,7 @@ declare module "next-auth" {
   }
 }
 
-const DEV_SECRET = "ciao-pro-secret-de-developpement-uniquement-jamais-en-production";
-
-export function authSecret(env: Record<string, string | undefined> = process.env): string | undefined {
-  if (env.AUTH_SECRET) return env.AUTH_SECRET;
-  return env.NODE_ENV === "production" ? undefined : DEV_SECRET;
-}
+export { authSecret };
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: authSecret(),

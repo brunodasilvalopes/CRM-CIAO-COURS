@@ -6,7 +6,7 @@ import { assignableUsers } from "@/lib/data/comptes";
 import { listLeads } from "@/lib/data/read";
 import { LEAD_CATEGORIES, label } from "@/lib/domain";
 import { pageContext } from "@/lib/page";
-import { assignLeadAction } from "../actions";
+import { assignLeadAction, pasteLeadAction } from "../actions";
 
 export const metadata: Metadata = { title: "Leads — Ciao Pro" };
 
@@ -35,8 +35,29 @@ export default async function LeadsPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold">Leads entrants</h1>
+      {canAssign ? (
+        <details className="rounded-xl p-4 ring-1 ring-foreground/10">
+          <summary className="cursor-pointer text-sm font-medium">Coller un email reçu (l&apos;agent revenue propose une réponse dans Aujourd&apos;hui)</summary>
+          <ActionForm action={pasteLeadAction} submitLabel="Analyser le lead" className="mt-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-sm">
+                Email de l&apos;expéditeur
+                <input name="email" type="email" required className={selectClass} />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Nom (facultatif)
+                <input name="nom" className={selectClass} />
+              </label>
+            </div>
+            <label className="flex flex-col gap-1 text-sm">
+              Message
+              <textarea name="message" required rows={6} maxLength={5000} className="rounded-lg border p-2 text-sm dark:bg-input/30" />
+            </label>
+          </ActionForm>
+        </details>
+      ) : null}
       {leads.length === 0 ? (
-        <EmptyState title="Aucun lead pour l'instant.">Les messages du formulaire et les emails collés arriveront ici (agent revenue, jalon suivant).</EmptyState>
+        <EmptyState title="Aucun lead pour l'instant.">Les messages du formulaire et les emails collés arriveront ici (agent revenue).</EmptyState>
       ) : (
         <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
           <table className="w-full text-sm">

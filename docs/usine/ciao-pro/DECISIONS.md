@@ -103,3 +103,55 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
 38. **Écran interdit au rôle** : la page répond 200 avec « Accès refusé » (pas 403). Les écritures, elles, renvoient
     403 dans la logique. Next 16 n'émet un vrai 403 de page qu'avec `forbidden()` sous l'option expérimentale
     `authInterrupts` : non activée (risque de régression pour un gain de confort) ; à revoir au J4.
+
+## Prises au J3 (décidées par Claude en autonomie, à revoir avec Bruno)
+39. **`POST /api/leads` public** (formulaire du site) : pas de session exigée ; l'abus est borné par la validation
+    (email valide, message ≤ 5 000 caractères), le filtre des jetables et les budgets IA run/jour. Le collage d'un email
+    dans `/leads` passe, lui, par une server action qui exige une session et le droit `leads:attribuer`.
+40. **Versions installées** : `ai` 7.1.3, `@ai-sdk/anthropic` 4.0.118, `@langfuse/otel` 6.2.0,
+    `@opentelemetry/sdk-trace-base` 2.12 (+ `core` 2.12, `exporter-trace-otlp-http`/`otlp-exporter-base` 0.223,
+    `api` 1.9.1, alignés sur les dépendances paires de `@langfuse/otel`). Paquets npm du registre, prévus par la stack du
+    CLAUDE.md (pas de `vet-repo` : ce n'est ni un skill, ni un plugin, ni un script d'installation).
+41. **Traçage** : pas de télémétrie intégrée du AI SDK 7 (elle passe désormais par des « intégrations » à enregistrer,
+    paquet séparé non installé) ; à la place, un span OpenTelemetry « generation » par appel, ouvert par
+    `lib/langfuse.ts` avec les attributs `langfuse.*` / `gen_ai.*` (noms tirés des types de `@langfuse/core`), export
+    `immediate` + `forceFlush` (serverless). Non vérifié contre un vrai Langfuse (P3).
+42. **Tarifs** (`lib/agents/pricing.ts`) : haiku-5-5 = 1 $/5 $ par million de tokens, sonnet-5-5 = 3 $/15 $ —
+    hypothèses à confirmer (P3) ; un modèle inconnu prend le tarif le plus cher (budget prudent).
+43. **Budget « par run »** = par appel LLM (un lead = un appel ; le cron ops fait un appel par compte et cumule ses
+    coûts dans le budget du jour au fil du run).
+44. **Garde anti-prix** (regex en code, sur le texte écrit par le LLM avant remplacement des `{{…}}`) : revenue refuse
+    `€`, « euros », montant décimal, `%`, « remise/réduction/rabais/promo », délai chiffré (`N jours/semaines/heures`) ;
+    ops refuse les mêmes prix/remises et `N cartons` (seul `{{QUANTITE}}`), « 5 jours de stock » est permis ; ops
+    refuse aussi un message de plus de 80 mots, une relance stock sans `{{QUANTITE}}` et un suivi qui en contient un.
+    Toute violation → action `alerte` avec le brouillon refusé (le coût de l'appel est quand même enregistré).
+45. **Un appel LLM fait toujours une ligne `agent_actions`** (règle 8 : coût tracé) : un lead classé spam ou exclu par
+    l'IA donne une `alerte` à confirmer (l'humain voit le classement), pas un silence.
+46. **Signal d'exclusion prioritaire** : si l'IA dit `exclusion_detectee = mineurs` (ou `exclusivite`), le compte est
+    exclu même si le champ extrait le contredit (`mineurs = false`) — en cas de doute, aucun brouillon commercial.
+47. **Upsert d'un compte existant par l'agent** : il ne complète que les champs vides/inconnus (ville, segment
+    `autre`, point de vente `inconnu`, adhérents, mineurs, exclusivité), jamais ce qu'un humain a saisi.
+48. **Attribution « round-robin »** : le commercial qui a le moins de leads attribués (égalité → ordre alphabétique) ;
+    un compte déjà attribué garde son responsable.
+49. **Particulier** : pas de fiche compte ni de contact (aucune donnée inutile) ; la réponse est proposée sans
+    destinataire (à copier à la main) car le lien d'opposition exige un contact.
+50. **`{{LIEN_APPEL}}`** : variable facultative `LIEN_APPEL` (lien d'agenda) ; sinon « une simple réponse à ce message
+    avec vos disponibilités ».
+51. **Validation** : `validee` est écrit avant l'envoi ; Resend OK → `envoyee` ; envoi simulé → reste `validee` ;
+    échec Resend → `erreur`. Le contact est revérifié juste avant l'envoi (opposé entre-temps → 409, rien ne part).
+    Un humain peut modifier objet et corps ; son texte n'est pas soumis à la garde anti-prix (c'est le « oui humain »).
+    Valider une alerte = « vu ». Un verrou en mémoire empêche deux envois simultanés sur la même instance ; entre deux
+    instances serverless, la protection repose sur le statut relu (pas de transaction dans ClickHouse) : risque
+    résiduel de double envoi sur deux clics simultanés, faible.
+52. **Après envoi** : revenue → `premiere_reponse_at` du lead, activité `email`, statut `offre_envoyee` si l'offre
+    était incluse et le compte `nouveau`/`qualifie` ; ops → activité `email` avec prochaine action dans
+    `suivi_sans_releve_jours` jours.
+53. **Lien d'opposition** : jeton `<contact_id>.<HMAC-SHA256(AUTH_SECRET, "opposition:"+contact_id)>`, sans
+    expiration ; en production sans `AUTH_SECRET`, aucun email ne peut être validé (503 explicite).
+54. **Cas d'évaluation** : P1 non levé → 10 cas par agent écrits par Claude d'après le CLAUDE.md (`evals/*.json`,
+    tout fictif) ; chaque cas rejoue la séquence complète sur une base en mémoire (`tests/helpers/memory-client.ts`).
+    Pas de dataset Langfuse ni de prompt management (repli `lib/agents/prompts.ts`, testé identique au CLAUDE.md).
+55. **Pas de relance reproposée chaque matin** : une relance stock déjà traitée (validée, envoyée ou rejetée) n'est
+    reproposée qu'après un nouveau relevé ou une nouvelle livraison ; un suivi sans relevé traité ne revient qu'après
+    `suivi_sans_releve_jours` jours. Une action en `erreur` est reproposée. Le cron Vercel est limité à 60 s
+    (`maxDuration`), compatible avec le plan gratuit.

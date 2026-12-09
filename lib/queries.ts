@@ -156,6 +156,47 @@ export const QUERIES: NamedQuery[] = [
     sql: "SELECT * FROM ciao_pro.leads_entrants FINAL WHERE id = {id:UUID} AND is_deleted = 0 LIMIT 1",
     params: { id: EX_ID },
   },
+  // --- J3 : agents revenue et ops ---
+  {
+    name: "contact_par_email",
+    sql: "SELECT * FROM ciao_pro.contacts FINAL WHERE email = {email:String} AND is_deleted = 0",
+    params: { email: "gerant@example.com" },
+  },
+  {
+    name: "contact_courant",
+    sql: "SELECT * FROM ciao_pro.contacts FINAL WHERE id = {id:UUID} AND is_deleted = 0 LIMIT 1",
+    params: { id: EX_ID },
+  },
+  {
+    name: "couts_ia_depuis",
+    sql: `SELECT cout_usd, created_at FROM ciao_pro.agent_actions FINAL
+          WHERE is_deleted = 0 AND created_at >= parseDateTime64BestEffort({debut:String}, 3, 'Europe/Paris')`,
+    params: { debut: "2026-01-01T00:00:00.000Z" },
+  },
+  {
+    name: "action_courante",
+    sql: "SELECT * FROM ciao_pro.agent_actions FINAL WHERE id = {id:UUID} AND is_deleted = 0 LIMIT 1",
+    params: { id: EX_ID },
+  },
+  {
+    name: "actions_par_statut",
+    sql: `SELECT * FROM ciao_pro.agent_actions FINAL
+          WHERE is_deleted = 0 AND statut = {statut:String}
+          ORDER BY created_at DESC
+          LIMIT 500`,
+    params: { statut: "proposee" },
+  },
+  {
+    name: "actions_ops_depuis",
+    sql: `SELECT toString(compte_id) AS compte_id, type, statut, created_at FROM ciao_pro.agent_actions FINAL
+          WHERE is_deleted = 0 AND agent = 'ops' AND created_at >= parseDateTime64BestEffort({debut:String}, 3, 'Europe/Paris')`,
+    params: { debut: "2026-01-01T00:00:00.000Z" },
+  },
+  {
+    name: "leads_responsables",
+    sql: "SELECT responsable FROM ciao_pro.leads_entrants FINAL WHERE is_deleted = 0 AND responsable IS NOT NULL",
+    params: {},
+  },
   {
     name: "parametres_historique",
     sql: `SELECT cle, valeur, hypothese, modifie_par, updated_at, version

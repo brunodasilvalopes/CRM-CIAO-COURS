@@ -19,8 +19,16 @@
     "user:add": "tsx scripts/user-add.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.118",
     "@base-ui/react": "^1.9.0",
     "@clickhouse/client": "^1.25.0",
+    "@langfuse/otel": "^6.2.0",
+    "@opentelemetry/api": "~1.9.1",
+    "@opentelemetry/core": "^2.12.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.223.2",
+    "@opentelemetry/otlp-exporter-base": "^0.223.2",
+    "@opentelemetry/sdk-trace-base": "^2.12.0",
+    "ai": "^7.1.3",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

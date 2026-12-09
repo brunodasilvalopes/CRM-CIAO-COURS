@@ -1,0 +1,66 @@
+{
+  "agent": "ops",
+  "source": "Cas écrits par Claude d'après le CLAUDE.md (repli du prérequis P1). Jours relatifs à la date du run (négatif = passé). Lieux et prénoms fictifs.",
+  "cas": [
+    {
+      "id": "ops-01",
+      "titre": "Stock bas, pêche blanche : relance avec la quantité du code",
+      "contexte": { "prenom": "Lou", "commandes": [{ "jours": -20, "cartons": 4, "livree_jours": -18 }], "releves": [{ "jours": -2, "vendues": 90, "stock": 12, "gout": "peche_blanche" }] },
+      "attendu": { "action": "email_relance", "llm_appele": true }
+    },
+    {
+      "id": "ops-02",
+      "titre": "Grosse vente : quantité élevée calculée par le code",
+      "contexte": { "prenom": "Sacha", "commandes": [{ "jours": -12, "cartons": 10, "livree_jours": -10 }], "releves": [{ "jours": -1, "vendues": 216, "stock": 24, "gout": "kiwi_concombre" }] },
+      "attendu": { "action": "email_relance", "llm_appele": true }
+    },
+    {
+      "id": "ops-03",
+      "titre": "Rupture (stock 0) : relance immédiate",
+      "contexte": { "prenom": "Maé", "commandes": [{ "jours": -15, "cartons": 3, "livree_jours": -14 }], "releves": [{ "jours": -1, "vendues": 72, "stock": 0, "gout": "double_litchi" }] },
+      "attendu": { "action": "email_relance", "llm_appele": true }
+    },
+    {
+      "id": "ops-04",
+      "titre": "Aucun relevé 20 jours après livraison : appel de suivi, sans commande",
+      "contexte": { "prenom": "Inès", "commandes": [{ "jours": -22, "cartons": 3, "livree_jours": -20 }], "releves": [] },
+      "attendu": { "action": "appel_suivi", "llm_appele": true }
+    },
+    {
+      "id": "ops-05",
+      "titre": "Client fidèle sans relevé depuis la 2e livraison : appel de suivi",
+      "contexte": { "prenom": "Yanis", "commandes": [{ "jours": -60, "cartons": 3, "livree_jours": -58 }, { "jours": -18, "cartons": 4, "livree_jours": -16 }], "releves": [{ "jours": -40, "vendues": 60, "stock": 12, "gout": "pomme_rhubarbe" }] },
+      "attendu": { "action": "appel_suivi", "llm_appele": true }
+    },
+    {
+      "id": "ops-06",
+      "titre": "Compte perdu : aucune relance, aucun appel à l'IA",
+      "contexte": { "prenom": "Léa", "statut": "perdu", "commandes": [{ "jours": -20, "cartons": 4, "livree_jours": -18 }], "releves": [{ "jours": -2, "vendues": 90, "stock": 12, "gout": "peche_blanche" }] },
+      "attendu": { "action": null, "llm_appele": false }
+    },
+    {
+      "id": "ops-07",
+      "titre": "Tous les contacts opposés : aucune relance, aucun appel à l'IA",
+      "contexte": { "prenom": "Tom", "opposition": true, "commandes": [{ "jours": -20, "cartons": 4, "livree_jours": -18 }], "releves": [{ "jours": -2, "vendues": 90, "stock": 12, "gout": "peche_blanche" }] },
+      "attendu": { "action": null, "llm_appele": false }
+    },
+    {
+      "id": "ops-08",
+      "titre": "Stock confortable (environ 60 jours) : rien à faire",
+      "contexte": { "prenom": "Zoé", "commandes": [{ "jours": -12, "cartons": 6, "livree_jours": -10 }], "releves": [{ "jours": -1, "vendues": 18, "stock": 120, "gout": "abricot_framboise" }] },
+      "attendu": { "action": null, "llm_appele": false }
+    },
+    {
+      "id": "ops-09",
+      "titre": "Deux relevés incohérents le même jour : alerte humaine, aucun calcul",
+      "contexte": { "prenom": "Nina", "commandes": [{ "jours": -20, "cartons": 4, "livree_jours": -18 }], "releves": [{ "jours": -1, "vendues": 40, "stock": 50, "gout": "peche_blanche", "heure": 9 }, { "jours": -1, "vendues": 5, "stock": 60, "gout": "peche_blanche", "heure": 17 }] },
+      "attendu": { "action": "alerte", "llm_appele": false }
+    },
+    {
+      "id": "ops-10",
+      "titre": "Petites ventes : quantité au minimum de commande, goût coco citron vert",
+      "contexte": { "prenom": "Inès", "commandes": [{ "jours": -30, "cartons": 2, "livree_jours": -28 }], "releves": [{ "jours": -1, "vendues": 40, "stock": 8, "gout": "coco_citron_vert" }] },
+      "attendu": { "action": "email_relance", "llm_appele": true }
+    }
+  ]
+}
