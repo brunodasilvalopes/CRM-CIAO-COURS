@@ -104,13 +104,39 @@ describe("computeRythme (même formule que v_rythme)", () => {
     expect(computeRythme(releves, d("2026-12-01T10:00:00Z"), P).kind).toBe("ok");
   });
 
-  it("incohérence détectée même sur un jour plus ancien que le dernier relevé", () => {
+  it("une paire incohérente ancienne, suivie d'un relevé propre un autre jour → plus d'alerte (calcul normal)", () => {
+    // Saisie erronée corrigée le 3/12 (stock 40 au lieu de 4, ressaisi à 4), puis relevé normal le 8/12.
     const releves = [
       rel("2026-12-03T08:00:00Z", 10, 40),
-      rel("2026-12-03T16:00:00Z", 10, 45),
+      rel("2026-12-03T08:05:00Z", 0, 4),
       rel("2026-12-08T10:00:00Z", 20, 25),
     ];
-    expect(findIncoherentSameDay(releves)).not.toBeNull();
+    expect(findIncoherentSameDay(releves)).toBeNull();
+    const r = computeRythme(releves, d("2026-11-28T10:00:00Z"), P);
+    expect(r.kind).toBe("ok");
+    if (r.kind !== "ok") return;
+    expect(r.jours_entre).toBe(5); // 3/12 → 8/12
+    expect(r.canettes_par_jour).toBe(4);
+    expect(r.date_relance).toBe("2026-12-08"); // 8/12 + floor(25/4)=6 − 6
+  });
+
+  it("l'incohérence du jour du dernier relevé déclenche l'alerte même après des jours propres", () => {
+    const releves = [
+      rel("2026-12-01T08:00:00Z", 10, 60),
+      rel("2026-12-08T08:00:00Z", 20, 40),
+      rel("2026-12-08T16:00:00Z", 0, 45),
+    ];
+    expect(findIncoherentSameDay(releves)?.jour).toBe("2026-12-08");
+    expect(computeRythme(releves, null, P).kind).toBe("alerte");
+  });
+
+  it("3 relevés le jour du dernier relevé : une paire incohérente au milieu suffit pour alerter", () => {
+    const releves = [
+      rel("2026-12-08T08:00:00Z", 0, 40),
+      rel("2026-12-08T09:00:00Z", 0, 4),
+      rel("2026-12-08T17:00:00Z", 2, 2),
+    ];
+    expect(findIncoherentSameDay(releves)?.jour).toBe("2026-12-08");
   });
 });
 
@@ -183,6 +209,17 @@ describe("planRelance", () => {
     expect(p.quantite).toBe(9);
     expect(p.date_relance).toBe("2026-12-10");
     expect(p.jours_de_stock).toBe(5);
+  });
+
+  it("relevé sans aucune date de livraison (sans_reference) → raison qui explique qu'il manque « livrée le »", () => {
+    const p = planRelance(
+      { ...ctx, commandes: [{ commande_at: d("2026-11-28T10:00:00Z"), livree_at: null, cartons: 4 }] },
+      params,
+      d("2026-12-12T08:00:00Z"),
+    );
+    expect(p.rythme.kind).toBe("sans_reference");
+    expect(p.date_relance).toBeNull();
+    expect(p.raison).toMatch(/livr/i);
   });
 
   it("date de relance pas encore atteinte → pas d'action, mais valeurs calculées", () => {

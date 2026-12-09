@@ -106,6 +106,25 @@ describe("createCompte", () => {
 });
 
 describe("commande → relevé → relance", () => {
+  it("relevé ressaisi le même jour (erreur) → alerte ce jour-là, puis le relevé suivant un autre jour rétablit la relance", async () => {
+    const c = new MemoryClient();
+    const id = await newCompte(c);
+    await addCommande(session("commercial"), { compte_id: id, cartons: "4", commande_le: "2026-11-20", livree_le: "2026-11-22" }, c, deps);
+    const d1 = { now: () => new Date("2026-12-02T09:00:00Z") };
+    const d1bis = { now: () => new Date("2026-12-02T09:05:00Z") };
+    expect((await addReleve(session("ops"), { compte_id: id, canettes_vendues: "50", stock_restant: "40" }, c, d1)).ok).toBe(true);
+    expect((await addReleve(session("ops"), { compte_id: id, canettes_vendues: "0", stock_restant: "4" }, c, d1bis)).ok).toBe(true);
+    const sameDay = await getCompteView(c, id, new Date("2026-12-02T10:00:00Z"));
+    expect(sameDay!.plan.action).toBe("alerte");
+
+    expect((await addReleve(session("ops"), { compte_id: id, canettes_vendues: "28", stock_restant: "30" }, c, deps)).ok).toBe(true);
+    const view = await getCompteView(c, id, NOW);
+    // 2/12 → 9/12 : 7 jours, 4 canettes/jour, 7,5 jours de stock → 9/12 + 7 − 6 = 10/12
+    expect(view!.plan.action).not.toBe("alerte");
+    expect(view!.plan.jours_de_stock).toBe(7.5);
+    expect(view!.plan.date_relance).toBe("2026-12-10");
+  });
+
   it("une commande créée par la logique d'écriture + un relevé → date de relance non nulle", async () => {
     const c = new MemoryClient();
     const id = await newCompte(c);

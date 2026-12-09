@@ -94,3 +94,12 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
 35. **Relances** : calculées en code pour tous les clients (toutes commandes et relevés chargés en une fois : adapté
     au volume de la démo, à paginer au-delà de quelques milliers de relevés). La validation d'une relance proposée
     arrive avec l'agent ops (J3).
+36. **Relevés incohérents** (décidé par Claude en autonomie, à revoir avec Bruno) : seule la journée du **dernier
+    relevé** est contrôlée. `releves` est en ajout seul et aucun écran ne corrige un relevé : contrôler tout
+    l'historique bloquait un compte en « alerte » pour toujours après une seule faute de saisie. Le premier relevé
+    propre d'un autre jour lève l'alerte (le calcul ne lit que les deux derniers relevés, comme v_rythme).
+37. **Sans « livrée le »** : un relevé sans aucune livraison datée donne `sans_reference` (comme v_rythme) ; la fiche
+    l'explique désormais au lieu d'afficher « Rien à faire pour l'instant ».
+38. **Écran interdit au rôle** : la page répond 200 avec « Accès refusé » (pas 403). Les écritures, elles, renvoient
+    403 dans la logique. Next 16 n'émet un vrai 403 de page qu'avec `forbidden()` sous l'option expérimentale
+    `authInterrupts` : non activée (risque de régression pour un gain de confort) ; à revoir au J4.

@@ -10,7 +10,7 @@
  *   date_relance      = toDate(cur.releve_at) + floor(jours_de_stock) - delai - securite
  * où cur = dernier relevé, prev = l'avant-dernier, l = dernière livraison. dateDiff('day') compte des dates
  * calendaires à Paris (colonnes DateTime64(3, 'Europe/Paris')) : voir ./dates.ts.
- * En plus de la vue : deux relevés le même jour aux stocks incohérents → « alerte », aucun calcul.
+ * En plus de la vue : deux relevés le jour du dernier relevé aux stocks incohérents → « alerte », aucun calcul.
  */
 import { addDays, calendarDaysBetween, parisDay } from "./dates";
 
@@ -38,14 +38,18 @@ const byDate = (a: ReleveInput, b: ReleveInput) => a.releve_at.getTime() - b.rel
 /**
  * Deux relevés consécutifs le même jour (Paris) sont cohérents si le stock du second = stock du premier −
  * canettes vendues entre les deux. Sinon, renvoie le jour et un motif lisible.
+ * Seul le jour du DERNIER relevé est contrôlé : `releves` est en ajout seul (aucune correction possible),
+ * donc une saisie erronée ancienne ne doit pas bloquer le compte en alerte pour toujours ; le premier relevé
+ * propre d'un autre jour lève l'alerte (le calcul ne lit que les deux derniers relevés).
  */
 export function findIncoherentSameDay(releves: ReleveInput[]): { jour: string; motif: string } | null {
   const sorted = [...releves].sort(byDate);
-  for (let i = 1; i < sorted.length; i++) {
+  if (sorted.length < 2) return null;
+  const jour = parisDay(sorted[sorted.length - 1].releve_at);
+  for (let i = sorted.length - 1; i >= 1; i--) {
     const a = sorted[i - 1];
     const b = sorted[i];
-    const jour = parisDay(b.releve_at);
-    if (parisDay(a.releve_at) !== jour) continue;
+    if (parisDay(a.releve_at) !== jour) break;
     if (b.stock_restant !== a.stock_restant - b.canettes_vendues) {
       return {
         jour,

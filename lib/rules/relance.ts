@@ -135,6 +135,11 @@ export function planRelance(ctx: RelanceContext, p: RelanceParams, today: Date):
     plan.raison = `Aucun relevé depuis la livraison du ${parisDay(derniere_livraison!)}.`;
     return plan;
   }
+  if (rythme.kind === "sans_reference") {
+    plan.raison =
+      "Pas de date de relance : aucune commande n'a de date de livraison (« livrée le ») pour calculer le rythme de vente.";
+    return plan;
+  }
   plan.raison = ok?.date_relance ? `Prochaine relance le ${ok.date_relance}.` : "Rien à faire pour l'instant.";
   return plan;
 }
