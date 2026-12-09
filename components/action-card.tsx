@@ -74,7 +74,7 @@ export function ActionCard({ action, canDecide }: { action: ActionView; canDecid
           <span className="text-xs text-muted-foreground">
             {TYPE_LABEL[action.type] ?? action.type} · agent {action.agent}
           </span>
-          <h2 className="font-medium">{action.titre}</h2>
+          <h2 className="text-base font-medium text-foreground">{action.titre}</h2>
         </div>
         <span className="text-xs text-muted-foreground tabular-nums">
           {action.cout_usd > 0 ? `${action.cout_usd.toFixed(4)} $` : ""}

@@ -14,7 +14,7 @@ export default async function AnalystePage() {
   if (!process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) manque.push("la clé IA (OPENAI_API_KEY)");
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Analyste</h1>
+      <h1>Analyste</h1>
       <p className="text-sm text-muted-foreground">
         Posez une question sur les comptes, commandes, relevés, leads ou coûts IA. L&apos;analyste lit la base en lecture seule et montre chaque requête exécutée.
       </p>

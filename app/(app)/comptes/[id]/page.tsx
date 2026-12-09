@@ -15,10 +15,9 @@ import {
   fmtDay,
   selectClass,
 } from "@/components/crm";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { getCompteView } from "@/lib/data/read";
-import { ACTIVITE_TYPES, CONTACT_ROLES, GOUTS, OFFRES, POINTS_DE_VENTE, SEGMENTS, SOURCES, label } from "@/lib/domain";
+import { ACTIVITE_TYPES, CONTACT_ROLES, GOUTS, OFFRES, POINTS_DE_VENTE, SEGMENTS, label } from "@/lib/domain";
 import { pageContext } from "@/lib/page";
 import { parisDay } from "@/lib/rules/dates";
 import { EXCLUSION_LABEL, type Exclusion } from "@/lib/rules/exclusions";
@@ -37,7 +36,7 @@ export default async function CompteFichePage({ params }: PageProps<"/comptes/[i
   if (!ctx.client) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-semibold">Fiche compte</h1>
+        <h1>Fiche compte</h1>
         <DbMissing />
       </div>
     );
@@ -67,7 +66,7 @@ export default async function CompteFichePage({ params }: PageProps<"/comptes/[i
           ← Comptes
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">{compte.nom}</h1>
+          <h1>{compte.nom}</h1>
           <StatusBadge statut={compte.statut} />
           <ScoreBadge score={score} exclusion={view.exclusion} />
           {view.oppose ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-800 dark:bg-red-900/40 dark:text-red-300">Opposition RGPD</span> : null}
@@ -75,260 +74,234 @@ export default async function CompteFichePage({ params }: PageProps<"/comptes/[i
         {compte.raison_perte ? <p className="text-sm text-muted-foreground">Raison de perte : {compte.raison_perte}</p> : null}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle>Prochaine action</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
-            {plan.action ? <p className="font-medium">{ACTION_LABEL[plan.action]}</p> : null}
-            <p className="text-muted-foreground">{plan.raison}</p>
-            {view.prochaine ? (
-              <p>
-                Prévu : {view.prochaine.action}
-                {view.prochaine.at ? ` (${fmtDate(view.prochaine.at)})` : ""}
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Stock</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
-            <StockGauge jours={plan.jours_de_stock} seuil={seuilStock} />
-            <p>Date de relance : {fmtDay(plan.date_relance)}</p>
-            <p>
-              Quantité suggérée : <strong>{plan.quantite} cartons</strong>
-              <HypotheseBadge show={rules.hypothese.couverture_cible_jours || rules.hypothese.minimum_commande_cartons} />
+      <div className="grid divide-y rounded-xl border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <Stat label="Prochaine action">
+          <p className="font-medium">{plan.action ? ACTION_LABEL[plan.action] : view.prochaine ? view.prochaine.action : "Rien à faire"}</p>
+          <p className="text-xs text-muted-foreground">
+            {view.prochaine?.at ? fmtDate(view.prochaine.at) : plan.action ? plan.raison : ""}
+          </p>
+        </Stat>
+        <Stat label="Stock">
+          <StockGauge jours={plan.jours_de_stock} seuil={seuilStock} />
+          <p className="text-xs text-muted-foreground">
+            Relance {fmtDay(plan.date_relance)} · {plan.quantite} cartons suggérés
+            <HypotheseBadge show={rules.hypothese.couverture_cible_jours || rules.hypothese.minimum_commande_cartons} />
+          </p>
+        </Stat>
+        <Stat label="Score">
+          {view.exclusion ? (
+            <p className="text-sm">Exclu : {EXCLUSION_LABEL[view.exclusion as Exclusion]}</p>
+          ) : score ? (
+            <p className="text-2xl font-semibold tabular-nums">
+              {score.total}
+              <span className="ml-2 text-sm font-medium text-muted-foreground">classe {score.classe}</span>
             </p>
-            {plan.canettes_par_jour !== null ? <p className="text-muted-foreground">{plan.canettes_par_jour.toFixed(1)} canettes/jour</p> : null}
-            {plan.releve_perime ? <p className="text-muted-foreground">Dernier relevé antérieur à la dernière livraison.</p> : null}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Identité</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-            <span className="text-muted-foreground">Segment</span>
-            <span>{label(SEGMENTS, compte.segment)}</span>
-            <span className="text-muted-foreground">Ville</span>
-            <span>
-              {compte.ville} {compte.code_postal}
-            </span>
-            <span className="text-muted-foreground">Point de vente</span>
-            <span>{label(POINTS_DE_VENTE, compte.point_de_vente)}</span>
-            <span className="text-muted-foreground">Adhérents</span>
-            <span>{compte.adherents_estimes ?? "inconnu"}</span>
-            <span className="text-muted-foreground">Source</span>
-            <span>{label(SOURCES, compte.source)}</span>
-            <span className="text-muted-foreground">Responsable</span>
-            <span className="truncate">{compte.responsable ?? "—"}</span>
-          </CardContent>
-        </Card>
+          ) : null}
+        </Stat>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              Score détaillé
-              <HypotheseBadge show={rules.hypothese.score_poids || rules.hypothese.score_seuils} />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm">
-            {view.exclusion ? (
-              <p>Compte exclu : {EXCLUSION_LABEL[view.exclusion as Exclusion]}. Pas de score ni de brouillon commercial.</p>
-            ) : score ? (
-              <table className="w-full">
-                <tbody>
-                  {score.details.map((d) => (
-                    <tr key={d.critere} className={d.points ? "" : "text-muted-foreground"}>
-                      <td className="py-0.5">{d.label}</td>
-                      <td className="py-0.5 text-right tabular-nums">
-                        {d.points}/{d.max}
-                      </td>
-                    </tr>
-                  ))}
-                  <tr className="border-t font-medium">
-                    <td className="pt-1">
-                      Total (profil {score.profil} + signaux {score.signaux}) · classe {score.classe}
-                    </td>
-                    <td className="pt-1 text-right tabular-nums">{score.total}</td>
-                  </tr>
-                </tbody>
-              </table>
-            ) : null}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Contacts</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm">
+      <div className="grid gap-6 md:grid-cols-3">
+        <section className="flex flex-col gap-3 md:col-span-2">
+          <h2>Historique</h2>
+          {view.timeline.length === 0 ? (
+            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Rien pour l&apos;instant : ajoutez une activité.</p>
+          ) : (
+            <ol className="divide-y rounded-xl border bg-card">
+              {view.timeline.map((e) => (
+                <li key={`${e.kind}-${e.id}`} className="flex gap-4 px-4 py-3 text-sm">
+                  <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums">{fmtDateTime(e.at)}</span>
+                  <span className="min-w-0">
+                    <span className="font-medium">{e.kind === "activite" ? label(ACTIVITE_TYPES, e.titre) : e.titre}</span>
+                    {e.detail ? <span className="block truncate text-muted-foreground">{e.detail}</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <aside className="flex flex-col gap-6">
+          <section className="flex flex-col gap-3">
+            <h2>Infos</h2>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-muted-foreground">Segment</dt>
+              <dd>{label(SEGMENTS, compte.segment)}</dd>
+              <dt className="text-muted-foreground">Ville</dt>
+              <dd>{compte.ville}</dd>
+              <dt className="text-muted-foreground">Vente</dt>
+              <dd>{label(POINTS_DE_VENTE, compte.point_de_vente)}</dd>
+              <dt className="text-muted-foreground">Adhérents</dt>
+              <dd>{compte.adherents_estimes ?? "—"}</dd>
+            </dl>
+          </section>
+          <section className="flex flex-col gap-3">
+            <h2>Contacts</h2>
             {view.contacts.length === 0 ? (
-              <p className="text-muted-foreground">Aucun contact.</p>
+              <p className="text-sm text-muted-foreground">Aucun contact.</p>
             ) : (
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col gap-2 text-sm">
                 {view.contacts.map((c) => (
                   <li key={c.id}>
-                    {c.prenom} {c.nom} · {label(CONTACT_ROLES, c.role)}
-                    {c.email ? ` · ${c.email}` : ""}
-                    {c.opposition ? " · opposé" : ""}
+                    <p className="font-medium">
+                      {c.prenom} {c.nom}
+                      {c.opposition ? <span className="ml-2 text-xs text-red-600">opposé</span> : null}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {label(CONTACT_ROLES, c.role)}
+                      {c.email ? ` · ${c.email}` : ""}
+                    </p>
                   </li>
                 ))}
               </ul>
             )}
-          </CardContent>
-        </Card>
+          </section>
+        </aside>
       </div>
 
       {canWrite ? (
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <CardTitle>Ajouter une commande</CardTitle>
-            </CardHeader>
-            <CardContent>
+        <section className="flex flex-col gap-2">
+          <h2>Saisir</h2>
+          <div className="divide-y rounded-xl border bg-card">
+            <Fold title="Une commande">
               <ActionForm action={addCommandeAction} submitLabel="Enregistrer la commande">
                 {hidden}
-                <Field label="Cartons" htmlFor="cartons">
-                  <Input id="cartons" name="cartons" type="number" min={1} step={1} required defaultValue={plan.quantite} />
-                </Field>
-                <Field label="Commandée le" htmlFor="commande_le">
-                  <Input id="commande_le" name="commande_le" type="date" max={today} defaultValue={today} required />
-                </Field>
-                <Field label="Livrée le" htmlFor="livree_le" hint="Videz le champ si la commande n'est pas encore livrée.">
-                  <Input id="livree_le" name="livree_le" type="date" max={today} defaultValue={today} />
-                </Field>
-                <Field label="Offre" htmlFor="offre">
-                  <select id="offre" name="offre" className={selectClass} defaultValue="grille_pro">
-                    <Options map={OFFRES} />
-                  </select>
-                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Cartons" htmlFor="cartons">
+                    <Input id="cartons" name="cartons" type="number" min={1} step={1} required defaultValue={plan.quantite} />
+                  </Field>
+                  <Field label="Offre" htmlFor="offre">
+                    <select id="offre" name="offre" className={selectClass} defaultValue="grille_pro">
+                      <Options map={OFFRES} />
+                    </select>
+                  </Field>
+                  <Field label="Commandée le" htmlFor="commande_le">
+                    <Input id="commande_le" name="commande_le" type="date" max={today} defaultValue={today} required />
+                  </Field>
+                  <Field label="Livrée le (vide si pas encore)" htmlFor="livree_le">
+                    <Input id="livree_le" name="livree_le" type="date" max={today} defaultValue={today} />
+                  </Field>
+                </div>
               </ActionForm>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Ajouter un relevé</CardTitle>
-            </CardHeader>
-            <CardContent>
+            </Fold>
+            <Fold title="Un relevé de stock">
               <ActionForm action={addReleveAction} submitLabel="Enregistrer le relevé">
                 {hidden}
-                <Field label="Canettes vendues" htmlFor="canettes_vendues">
-                  <Input id="canettes_vendues" name="canettes_vendues" type="number" min={0} step={1} required inputMode="numeric" />
-                </Field>
-                <Field label="Stock restant" htmlFor="stock_restant">
-                  <Input id="stock_restant" name="stock_restant" type="number" min={0} step={1} required inputMode="numeric" />
-                </Field>
-                <Field label="Goût le plus vendu" htmlFor="gout_top">
-                  <select id="gout_top" name="gout_top" className={selectClass} defaultValue="">
-                    <Options map={GOUTS} empty="—" />
-                  </select>
-                </Field>
-                <Field label="Relevé du" htmlFor="releve_le">
-                  <Input id="releve_le" name="releve_le" type="date" max={today} defaultValue={today} />
-                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Canettes vendues" htmlFor="canettes_vendues">
+                    <Input id="canettes_vendues" name="canettes_vendues" type="number" min={0} step={1} required inputMode="numeric" />
+                  </Field>
+                  <Field label="Stock restant" htmlFor="stock_restant">
+                    <Input id="stock_restant" name="stock_restant" type="number" min={0} step={1} required inputMode="numeric" />
+                  </Field>
+                  <Field label="Goût le plus vendu" htmlFor="gout_top">
+                    <select id="gout_top" name="gout_top" className={selectClass} defaultValue="">
+                      <Options map={GOUTS} empty="—" />
+                    </select>
+                  </Field>
+                  <Field label="Relevé du" htmlFor="releve_le">
+                    <Input id="releve_le" name="releve_le" type="date" max={today} defaultValue={today} />
+                  </Field>
+                </div>
               </ActionForm>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Ajouter une activité</CardTitle>
-            </CardHeader>
-            <CardContent>
+            </Fold>
+            <Fold title="Une activité">
               <ActionForm action={addActiviteAction} submitLabel="Ajouter l'activité">
                 {hidden}
-                <Field label="Type" htmlFor="type">
-                  <select id="type" name="type" className={selectClass} defaultValue="appel">
-                    <Options map={ACTIVITE_TYPES} />
-                  </select>
-                </Field>
-                <Field label="Résultat" htmlFor="resultat">
-                  <Input id="resultat" name="resultat" required />
-                </Field>
-                <Field label="Prochaine action" htmlFor="prochaine_action">
-                  <Input id="prochaine_action" name="prochaine_action" />
-                </Field>
-                <Field label="Le" htmlFor="prochaine_le">
-                  <Input id="prochaine_le" name="prochaine_le" type="date" min={today} />
-                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Type" htmlFor="type">
+                    <select id="type" name="type" className={selectClass} defaultValue="appel">
+                      <Options map={ACTIVITE_TYPES} />
+                    </select>
+                  </Field>
+                  <Field label="Résultat" htmlFor="resultat">
+                    <Input id="resultat" name="resultat" required />
+                  </Field>
+                  <Field label="Prochaine action" htmlFor="prochaine_action">
+                    <Input id="prochaine_action" name="prochaine_action" />
+                  </Field>
+                  <Field label="Le" htmlFor="prochaine_le">
+                    <Input id="prochaine_le" name="prochaine_le" type="date" min={today} />
+                  </Field>
+                </div>
               </ActionForm>
-            </CardContent>
-          </Card>
-        </div>
-      ) : null}
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="md:col-span-2">
-          <CardHeader>
-            <CardTitle>Frise</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {view.timeline.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Rien pour l&apos;instant : ajoutez une activité.</p>
-            ) : (
-              <ol className="flex flex-col gap-2 text-sm">
-                {view.timeline.map((e) => (
-                  <li key={`${e.kind}-${e.id}`} className="flex gap-3 border-l-2 pl-3">
-                    <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{fmtDateTime(e.at)}</span>
-                    <span>
-                      <span className="font-medium">{e.kind === "activite" ? label(ACTIVITE_TYPES, e.titre) : e.titre}</span>
-                      <span className="text-muted-foreground"> — {e.detail}</span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
-        <div className="flex flex-col gap-4">
-          {canWrite ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Changer le statut</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ActionForm action={changeStatutAction} submitLabel="Changer le statut" resetOnSuccess={false}>
-                  {hidden}
+            </Fold>
+            {view.commandes.some((c) => !c.livree_at) ? (
+              <Fold title="Une livraison">
+                <div className="flex flex-col gap-4">
+                  {view.commandes
+                    .filter((c) => !c.livree_at)
+                    .map((c) => (
+                      <ActionForm key={c.id} action={markLivreeAction} submitLabel="Marquer livrée">
+                        {hidden}
+                        <input type="hidden" name="commande_id" value={c.id} />
+                        <Field label={`${c.cartons} cartons du ${fmtDate(c.commande_at)} — livrée le`} htmlFor={`livree-${c.id}`}>
+                          <Input id={`livree-${c.id}`} name="livree_le" type="date" max={today} defaultValue={today} required />
+                        </Field>
+                      </ActionForm>
+                    ))}
+                </div>
+              </Fold>
+            ) : null}
+            <Fold title="Le statut">
+              <ActionForm action={changeStatutAction} submitLabel="Changer le statut" resetOnSuccess={false}>
+                {hidden}
+                <div className="grid gap-3 sm:grid-cols-2">
                   <select name="statut" aria-label="Statut" className={selectClass} defaultValue={compte.statut}>
                     <Options map={statutsPermis} />
                   </select>
                   {canPerdu ? (
-                    <Field label="Raison (obligatoire pour « Perdu »)" htmlFor="raison_perte">
-                      <select id="raison_perte" name="raison_perte" className={selectClass} defaultValue="">
-                        <Options map={RAISON_PERTE_LABEL} empty="—" />
-                      </select>
-                    </Field>
+                    <select id="raison_perte" name="raison_perte" aria-label="Raison de perte" className={selectClass} defaultValue="">
+                      <Options map={RAISON_PERTE_LABEL} empty="Raison (obligatoire si perdu)" />
+                    </select>
                   ) : null}
-                </ActionForm>
-              </CardContent>
-            </Card>
-          ) : null}
-          {canWrite && view.commandes.some((c) => !c.livree_at) ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Commandes non livrées</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                {view.commandes
-                  .filter((c) => !c.livree_at)
-                  .map((c) => (
-                    <ActionForm key={c.id} action={markLivreeAction} submitLabel="Marquer livrée">
-                      {hidden}
-                      <input type="hidden" name="commande_id" value={c.id} />
-                      <Field label={`${c.cartons} cartons du ${fmtDate(c.commande_at)} — livrée le`} htmlFor={`livree-${c.id}`}>
-                        <Input id={`livree-${c.id}`} name="livree_le" type="date" max={today} defaultValue={today} required />
-                      </Field>
-                    </ActionForm>
-                  ))}
-              </CardContent>
-            </Card>
-          ) : null}
-        </div>
-      </div>
+                </div>
+              </ActionForm>
+            </Fold>
+          </div>
+        </section>
+      ) : null}
+
+      {score && !view.exclusion ? (
+        <details className="group text-sm">
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+            Détail du score
+            <HypotheseBadge show={rules.hypothese.score_poids || rules.hypothese.score_seuils} />
+          </summary>
+          <table className="mt-3 w-full max-w-md">
+            <tbody>
+              {score.details.map((d) => (
+                <tr key={d.critere} className={d.points ? "" : "text-muted-foreground"}>
+                  <td className="py-0.5">{d.label}</td>
+                  <td className="py-0.5 text-right tabular-nums">
+                    {d.points}/{d.max}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      ) : null}
     </div>
+  );
+}
+
+function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 p-4">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium hover:bg-muted/60">
+        {title}
+        <span className="text-muted-foreground transition-transform group-open:rotate-45">+</span>
+      </summary>
+      <div className="px-4 pb-4">{children}</div>
+    </details>
   );
 }

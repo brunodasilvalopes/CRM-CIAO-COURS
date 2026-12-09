@@ -18,7 +18,7 @@ const pct = (n: number | null | undefined) => (n === null || n === undefined ? "
 function Bar({ value }: { value: number }) {
   return (
     <span className="block h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-      <span className="block h-full bg-primary" style={{ width: `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%` }} />
+      <span className="block h-full rounded-full bg-chart-1" style={{ width: `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%` }} />
     </span>
   );
 }
@@ -28,7 +28,7 @@ function Kpi({ label, value, hint }: { label: string; value: React.ReactNode; hi
     <Card size="sm">
       <CardHeader>
         <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+        <p className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">{value}</p>
       </CardHeader>
       {hint ? <CardContent className="text-xs text-muted-foreground">{hint}</CardContent> : null}
     </Card>
@@ -40,7 +40,7 @@ export default async function DashboardPage() {
   if (!ctx.allowed) return <AccessDenied />;
   const header = (
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <h1 className="text-2xl font-semibold">Tableau de bord</h1>
+      <h1>Tableau de bord</h1>
       <Link href="/analyste" className={buttonVariants()}>
         Ouvrir l&apos;analyste
       </Link>
@@ -62,17 +62,17 @@ export default async function DashboardPage() {
       {header}
 
       <section aria-labelledby="kpi" className="flex flex-col gap-3">
-        <h2 id="kpi" className="text-lg font-medium">
+        <h2 id="kpi">
           KPI de la semaine
         </h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Kpi label="Comptes actifs" value={d.comptesActifs} />
-          <Kpi label="CA HT sur 30 jours" value={eur(k?.ca_ht_30j)} />
-          <Kpi label="Taux de 2e commande" value={pct(d.deuxiemeCommande.taux)} />
-          <Kpi label="Délai médian de 1re réponse" value={k?.delai_median_reponse_min === null || !k ? "—" : `${Math.round(k.delai_median_reponse_min)} min`} hint="Leads pros des 7 derniers jours." />
-          <Kpi label="Leads sans responsable (> 24 h)" value={pct(k?.part_leads_sans_responsable)} />
-          <Kpi label="Clients sans commande depuis 45 j" value={pct(k?.part_sans_commande_45j)} />
-          <Kpi label="Coût IA sur 7 jours" value={usd(k?.cout_ia_7j_usd)} />
+          <Kpi label="CA HT 30 j" value={eur(k?.ca_ht_30j)} />
+          <Kpi label="2e commande" value={pct(d.deuxiemeCommande.taux)} />
+          <Kpi label="Délai de réponse" value={k?.delai_median_reponse_min === null || !k ? "—" : `${Math.round(k.delai_median_reponse_min)} min`} />
+          <Kpi label="Leads non attribués" value={pct(k?.part_leads_sans_responsable)} />
+          <Kpi label="Sans commande 45 j" value={pct(k?.part_sans_commande_45j)} />
+          <Kpi label="Coût IA 7 j" value={usd(k?.cout_ia_7j_usd)} />
           <Kpi
             label="Coût IA par compte signé"
             value={
@@ -119,7 +119,7 @@ export default async function DashboardPage() {
       </section>
 
       <section aria-labelledby="fuites" className="flex flex-col gap-3">
-        <h2 id="fuites" className="text-lg font-medium">
+        <h2 id="fuites">
           Fuites de revenu{" "}
           <span className="text-sm font-normal text-muted-foreground">
             — CA HT à risque : {eur(d.caARisque)}

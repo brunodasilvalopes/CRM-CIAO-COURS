@@ -23,7 +23,7 @@ export default async function LeadsPage() {
   if (!ctx.client) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-semibold">Leads entrants</h1>
+        <h1>Leads entrants</h1>
         <DbMissing />
       </div>
     );
@@ -34,7 +34,7 @@ export default async function LeadsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Leads entrants</h1>
+      <h1>Leads entrants</h1>
       {canAssign ? (
         <details className="rounded-xl p-4 ring-1 ring-foreground/10">
           <summary className="cursor-pointer text-sm font-medium">Coller un email reçu (l&apos;agent revenue propose une réponse dans Aujourd&apos;hui)</summary>

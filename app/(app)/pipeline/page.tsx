@@ -15,7 +15,7 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
   if (!ctx.client) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-semibold">Pipeline</h1>
+        <h1>Pipeline</h1>
         <DbMissing />
       </div>
     );
@@ -27,7 +27,7 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Pipeline</h1>
+        <h1>Pipeline</h1>
         <form method="get" className="flex flex-wrap gap-2">
           <select name="responsable" defaultValue={filters.responsable} className={selectClass} aria-label="Responsable">
             <Options map={responsables} empty="Tous les responsables" />

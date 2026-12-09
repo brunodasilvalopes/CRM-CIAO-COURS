@@ -25,7 +25,7 @@ export default async function RelevePage({ searchParams }: PageProps<"/releve">)
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Relevé de stock</h1>
+      <h1>Relevé de stock</h1>
       {!ctx.client ? <DbMissing /> : null}
       {ctx.client && comptes.length === 0 ? <EmptyState title="Aucun compte.">Créez d&apos;abord un compte dans l&apos;écran Comptes.</EmptyState> : null}
       <ActionForm action={addReleveAction} submitLabel="Enregistrer" disabled={!ctx.client || comptes.length === 0} className="[&_input]:h-11 [&_select]:h-11">

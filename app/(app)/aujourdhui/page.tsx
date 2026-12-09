@@ -16,7 +16,7 @@ export default async function AujourdhuiPage() {
   if (!ctx.client) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-semibold">Aujourd&apos;hui</h1>
+        <h1>Aujourd&apos;hui</h1>
         <DbMissing />
       </div>
     );
@@ -27,11 +27,9 @@ export default async function AujourdhuiPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Aujourd&apos;hui</h1>
-        <span className="text-sm text-muted-foreground">
-          {d.actions.length} à décider · raccourcis V / E / R sur la carte sélectionnée
-        </span>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h1>Aujourd&apos;hui</h1>
+        <span className="text-sm text-muted-foreground">{d.actions.length} à décider</span>
       </div>
 
       {rien ? (
@@ -43,7 +41,7 @@ export default async function AujourdhuiPage() {
 
       {d.actions.length ? (
         <section className="flex flex-col gap-3" aria-label="Actions des agents">
-          <h2 className="text-lg font-medium">À valider</h2>
+          <h2>À valider</h2>
           {d.actions.map((a) => (
             <ActionCard key={a.id} action={a} canDecide={canDecide} />
           ))}
@@ -52,12 +50,14 @@ export default async function AujourdhuiPage() {
 
       {d.leads.length ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-lg font-medium">Leads de moins d&apos;une heure</h2>
-          <ul className="divide-y rounded-xl ring-1 ring-foreground/10">
+          <h2>Nouveaux leads</h2>
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {d.leads.map((l) => (
-              <li key={l.id} className="px-3 py-2 text-sm">
-                <span className="tabular-nums text-muted-foreground">{fmtDateTime(l.recu_at)}</span> · {l.expediteur_nom ?? l.expediteur_email} ·{" "}
-                {l.compte_id ? <Link href={`/comptes/${l.compte_id}`} className="underline">fiche</Link> : <Link href="/leads" className="underline">leads</Link>}
+              <li key={l.id}>
+                <Link href={l.compte_id ? `/comptes/${l.compte_id}` : "/leads"} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/60">
+                  <span className="font-medium">{l.expediteur_nom ?? l.expediteur_email}</span>
+                  <span className="tabular-nums text-muted-foreground">{fmtDateTime(l.recu_at)}</span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -66,11 +66,17 @@ export default async function AujourdhuiPage() {
 
       {d.relances.length ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-lg font-medium">Relances du jour (pas encore rédigées)</h2>
-          <ul className="divide-y rounded-xl ring-1 ring-foreground/10">
+          <h2>Relances du jour</h2>
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {d.relances.map(({ compte, plan }) => (
-              <li key={compte.id} className="px-3 py-2 text-sm">
-                <Link href={`/comptes/${compte.id}`} className="font-medium underline">{compte.nom}</Link> · {plan.action ? RELANCE_LABEL[plan.action] : ""} · {plan.raison}
+              <li key={compte.id}>
+                <Link href={`/comptes/${compte.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/60">
+                  <span className="min-w-0 truncate font-medium">{compte.nom}</span>
+                  <span className="flex shrink-0 items-center gap-3">
+                    <span className="hidden text-muted-foreground sm:inline">{plan.action ? RELANCE_LABEL[plan.action] : ""}</span>
+                    <StockPill jours={plan.jours_de_stock} />
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -79,13 +85,15 @@ export default async function AujourdhuiPage() {
 
       {d.comptesA.length ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-lg font-medium">Comptes A à appeler cette semaine</h2>
-          <ul className="divide-y rounded-xl ring-1 ring-foreground/10">
+          <h2>À appeler cette semaine</h2>
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {d.comptesA.map((c) => (
-              <li key={c.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                <ScoreBadge score={c.score} />
-                <Link href={`/comptes/${c.id}`} className="font-medium underline">{c.nom}</Link>
-                <span className="text-muted-foreground">{c.ville}</span>
+              <li key={c.id}>
+                <Link href={`/comptes/${c.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/60">
+                  <ScoreBadge score={c.score} />
+                  <span className="font-medium">{c.nom}</span>
+                  <span className="ml-auto text-muted-foreground">{c.ville}</span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -93,4 +101,11 @@ export default async function AujourdhuiPage() {
       ) : null}
     </div>
   );
+}
+
+function StockPill({ jours }: { jours: number | null }) {
+  if (jours === null) return <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">suivi</span>;
+  const j = Math.max(0, Math.floor(jours));
+  const tone = j <= 2 ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300" : j <= 7 ? "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300" : "bg-muted text-muted-foreground";
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${tone}`}>{j} j de stock</span>;
 }

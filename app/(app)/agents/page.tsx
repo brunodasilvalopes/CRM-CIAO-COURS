@@ -22,7 +22,7 @@ const usd = (n: number) => `${n.toLocaleString("fr-FR", { minimumFractionDigits:
 export default async function AgentsPage() {
   const ctx = await pageContext("/agents");
   if (!ctx.allowed) return <AccessDenied />;
-  const title = <h1 className="text-2xl font-semibold">Agents</h1>;
+  const title = <h1>Agents</h1>;
   if (!ctx.client) {
     return (
       <div className="flex flex-col gap-4">

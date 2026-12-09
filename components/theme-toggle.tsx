@@ -19,7 +19,7 @@ export function ThemeToggle() {
     }
   }
   return (
-    <Button type="button" variant="outline" size="sm" onClick={toggle} aria-label="Basculer le mode sombre" title="Mode clair / sombre">
+    <Button type="button" variant="ghost" size="sm" onClick={toggle} aria-label="Basculer le mode sombre" title="Mode clair / sombre">
       <Sun className="hidden size-4 dark:block" aria-hidden />
       <Moon className="size-4 dark:hidden" aria-hidden />
     </Button>

@@ -24,7 +24,7 @@ export default async function ComptesPage({ searchParams }: PageProps<"/comptes"
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Comptes</h1>
+        <h1>Comptes</h1>
         <span className="text-sm text-muted-foreground">{ctx.client ? `${items.length} compte(s)` : ""}</span>
       </div>
 

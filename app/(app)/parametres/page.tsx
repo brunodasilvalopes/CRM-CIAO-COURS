@@ -35,7 +35,7 @@ export default async function ParametresPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Paramètres</h1>
+      <h1>Paramètres</h1>
       {!ctx.client ? <DbMissing /> : null}
       {params.invalid.length ? (
         <p role="alert" className="text-sm text-destructive">

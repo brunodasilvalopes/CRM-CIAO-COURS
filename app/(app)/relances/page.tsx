@@ -19,7 +19,7 @@ export default async function RelancesPage() {
   if (!ctx.client) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-semibold">Relances</h1>
+        <h1>Relances</h1>
         <DbMissing />
       </div>
     );
@@ -31,7 +31,7 @@ export default async function RelancesPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Relances</h1>
+        <h1>Relances</h1>
         <span className="text-sm text-muted-foreground">
           {aFaire} action(s) aujourd&apos;hui · {items.length} client(s) ·{" "}
           <Link href="/aujourdhui" className="underline">
