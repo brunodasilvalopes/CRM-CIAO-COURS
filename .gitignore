@@ -2,7 +2,7 @@ node_modules/
 .next/
 .env*
 !.env.example
-data/
+/data/
 .usine-worktrees/
 .vercel/
 mcp_server.log

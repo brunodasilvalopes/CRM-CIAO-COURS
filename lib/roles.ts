@@ -38,6 +38,15 @@ export function navFor(role: Role): NavItem[] {
   return NAV_ITEMS.filter((i) => i.roles.includes(role));
 }
 
+/**
+ * Accès à un écran (contrôle côté serveur, en plus du menu) : mêmes rôles que l'entrée de menu ;
+ * une sous-page (/comptes/[id]) suit sa page parente. Écran inconnu = refusé.
+ */
+export function canSee(role: Role, pathname: string): boolean {
+  const item = NAV_ITEMS.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
+  return !!item && item.roles.includes(role);
+}
+
 /** Actions sensibles et rôles autorisés (enrichi à chaque jalon). */
 const PERMISSIONS = {
   "parametres:modifier": ["admin"],

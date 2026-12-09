@@ -50,7 +50,7 @@ export type ParamDbRow = { cle: string; valeur: string; hypothese: boolean | num
 
 const JSON_KEYS: ParamKey[] = ["score_poids", "score_seuils"];
 
-function parseValue(key: ParamKey, raw: string): { ok: true; value: unknown } | { ok: false } {
+export function parseValue(key: ParamKey, raw: string): { ok: true; value: unknown } | { ok: false } {
   let input: unknown = raw;
   if (JSON_KEYS.includes(key)) {
     try {

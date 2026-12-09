@@ -6,7 +6,7 @@
 import { runMigrate } from "../clickhouse/migrate";
 import { getClient, selectFinal, TABLES, type DbClient, type TableName } from "../lib/clickhouse";
 import { MISSING_URL, consoleIo, isMain, runMain, type Env, type Io } from "../lib/cli";
-import { QUERIES } from "../lib/queries";
+import { QUERIES, runQuery } from "../lib/queries";
 import { runSeed } from "./seed-demo";
 
 type Counts = Record<string, { n: number; u: number }>;
@@ -56,7 +56,7 @@ export async function runDbCheck(env: Env, io: Io = consoleIo, injected?: DbClie
     }
     for (const q of QUERIES) {
       try {
-        const rows = await selectFinal(client, q.sql, q.params);
+        const rows = await runQuery(client, q);
         step(true, `${q.name} (${rows.length} lignes)`);
       } catch (e) {
         step(false, `${q.name} : ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);

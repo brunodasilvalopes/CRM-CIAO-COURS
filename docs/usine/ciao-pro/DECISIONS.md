@@ -59,3 +59,38 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
     avec Bruno.
 24. Le contrôle des rôles par page (un ops qui tape `/parametres` obtient 200 au J1) reste au jalon CRM cœur
     (phase 2), comme prévu : au J1 ces pages sont vides. Décidé par Claude en autonomie, à revoir avec Bruno.
+
+## Prises au J2 (décidées par Claude en autonomie, à revoir avec Bruno)
+25. **Relevés incohérents** : deux relevés consécutifs le même jour (Paris) sont incohérents si le stock du second ≠
+    stock du premier − canettes vendues du second. Le contrôle porte sur tout l'historique du compte ; un compte en
+    alerte n'a ni jours de stock ni date de relance (la vue `v_rythme`, elle, calcule : ces comptes sont exclus du
+    test d'égalité).
+26. **Relevé périmé** : si le dernier relevé est antérieur à la dernière livraison, `computeRythme` garde la formule
+    de `v_rythme` (pour l'égalité), mais `planRelance` n'en tire aucune relance stock (stock d'avant livraison) et
+    passe à la règle « suivi sans relevé ». `v_relances` (SQL) peut donc proposer une relance stock que le code ne
+    propose pas : le code fait foi.
+27. **Suivi sans relevé** : jours calendaires (Paris) depuis la livraison ≥ `suivi_sans_releve_jours`, puis tous les
+    N jours après le dernier suivi (activité appel, visite ou email postérieure à la livraison). `v_relances` compte
+    des tranches de 24 h (`now64() - INTERVAL`) : écart possible de quelques heures.
+28. **Statut à risque** : ≥ `seuil_a_risque_jours` jours calendaires depuis la dernière commande. Une nouvelle
+    commande fait repasser `a_risque` en `recommande`/`premiere_commande`. `perdu` n'est jamais modifié
+    automatiquement ; en sortir efface `raison_perte`. Les statuts automatiques sont appliqués à chaque commande
+    saisie (le job du cron 8 h arrive avec l'agent ops, J3).
+29. **Score** : `exclusivite` nulle = « pas d'exclusivité » (10 points), conformément au DDL (« sinon NULL ») ;
+    « nous a écrit » = un lead rattaché ou source `formulaire`/`email` ; « récent » = moins de 7 jours calendaires ;
+    « parrainage » = source `parrainage` ou `parraine_par` renseigné. Le score est recalculé en code à chaque
+    lecture et réécrit en base (score_profil, score_signaux) à la création et à chaque commande.
+30. **Commande** : montant = canettes × `prix_pro_ht` quelle que soit l'offre (pas de grille par offre dans la spec) ;
+    « commandée le » et « livrée le » ne peuvent pas être dans le futur, la livraison ne précède pas la commande ; une
+    date choisie vaut midi à Paris (ou maintenant si c'est aujourd'hui).
+31. **Doublon de compte** à la création : même nom + ville normalisés → refus 409 (règle de qualité du CLAUDE.md).
+32. **Kanban et modale** : glisser-déposer HTML5 natif et `<dialog>` natif (pas de composant shadcn ajouté : aucun
+    téléchargement de code tiers). Les droits suivent `lib/roles.ts` : `perdu` réservé à commercial et admin.
+33. **Accès aux écrans** : `canSee(role, chemin)` reprend les rôles du menu ; un écran interdit affiche « Accès
+    refusé » (HTTP 200) et la logique d'écriture refuse de toute façon (403). `/parametres` : lecture seule pour la
+    direction, invisible pour ops et commercial.
+34. **Historique des paramètres** : seule requête qui lit toutes les versions sans `FINAL`, marquée `allVersions`
+    dans `lib/queries.ts` (le test « FINAL obligatoire » l'exclut nommément).
+35. **Relances** : calculées en code pour tous les clients (toutes commandes et relevés chargés en une fois : adapté
+    au volume de la démo, à paginer au-delà de quelques milliers de relevés). La validation d'une relance proposée
+    arrive avec l'agent ops (J3).

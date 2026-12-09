@@ -36,3 +36,18 @@ pnpm db:import data/CiaoEnergy-leads.csv
   refuse une table versionnée lue sans `FINAL`).
 - Toute requête d'écran ou d'agent est déclarée dans `lib/queries.ts` (vérifiée par `pnpm db:check`).
 - Paramètres métier : `lib/params.ts` (table `parametres`, cache 60 s ; défauts dans `lib/params-defaults.ts`).
+
+## Règles métier et écrans CRM (J2)
+- `lib/rules/` : fonctions pures testées (≥ 90 % de lignes, seuil dans `vitest.config.mts`) — `exclusions.ts`,
+  `score.ts` (poids et seuils lus dans `parametres`), `stock.ts` (même formule que `v_rythme`, jours en dates
+  calendaires Europe/Paris, `dates.ts`), `relance.ts` (quantité suggérée, suivi sans relevé, plan de relance),
+  `statuts.ts` (statuts automatiques, `perdu` humain avec raison).
+- `lib/data/comptes.ts` : logique d'écriture testable `fn(session, input, client)` (401/403/503/400/404/409, aucune
+  écriture si un contrôle échoue) ; `app/(app)/actions.ts` : server actions minces ; `lib/data/read.ts` : lectures
+  des écrans, valeurs métier recalculées en code.
+- Écrans : `/comptes`, `/comptes/[id]` (score détaillé, stock, relance, frise, ajout commande « livrée le » /
+  relevé / activité, changement de statut, « marquer livrée »), `/pipeline` (Kanban HTML5, perdu → raison),
+  `/releve` (mobile), `/relances`, `/leads` (attribution), `/parametres` (admin ; lecture seule pour la direction).
+  Sans base : « Base non configurée », formulaires désactivés.
+- `pnpm test:coverage` : couverture ; `tests/v-rythme.test.ts` compare code et vue sur la démo (ne tourne qu'avec
+  `CLICKHOUSE_URL`).

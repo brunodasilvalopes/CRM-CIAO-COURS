@@ -11,7 +11,7 @@ describe("lib/queries.ts", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it.each(QUERIES.map((q) => [q.name, q] as const))("%s : FINAL sur les tables versionnées, paramètres d'exemple complets", (_n, q) => {
+  it.each(QUERIES.filter((q) => !q.allVersions).map((q) => [q.name, q] as const))("%s : FINAL sur les tables versionnées, paramètres d'exemple complets", (_n, q) => {
     expect(() => assertFinal(q.sql)).not.toThrow();
     expect(Object.keys(q.params).sort()).toEqual(placeholders(q.sql).sort());
   });
