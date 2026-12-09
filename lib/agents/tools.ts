@@ -49,7 +49,13 @@ function tokenize(sql: string): { ok: true; toks: Tok[] } | { ok: false; raison:
   let i = 0;
   while (i < sql.length) {
     const c = sql[i];
-    if (/\s/.test(c)) {
+    // ClickHouse lit ‘…’ comme une chaîne et “…” comme un identifiant ; d'autres caractères Unicode (espaces
+    // insécables, que \s de JS prend pour des blancs…) n'ont pas forcément la même lecture ici et dans la base :
+    // hors chaîne, ASCII seulement. Ce contrôle passe avant celui des blancs.
+    if (c.charCodeAt(0) > 0x7f) {
+      return { ok: false, raison: "Caractère non ASCII interdit hors d'une chaîne : utilise ' pour les chaînes et ` pour les identifiants." };
+    }
+    if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f" || c === "\v") {
       i++;
       continue;
     }
@@ -215,6 +221,33 @@ export function guardSql(input: string): SqlGuard {
       // « x IN table » : ClickHouse lit la table de droite.
       const r = readRef(i + 1);
       if (typeof r === "string") return { ok: false, raison: r };
+    }
+  }
+
+  // Toute virgule du niveau FROM (même cadre de parenthèses, entre FROM et la clause suivante) introduit une
+  // référence de table pour ClickHouse (« JOIN t ON cond, autre », « SAMPLE 1, autre ») : on la lit aussi.
+  // Seule exception : la liste de colonnes d'un ARRAY JOIN.
+  const FROM_END = new Set([
+    "where", "prewhere", "group", "order", "limit", "having", "union", "intersect", "except", "window", "qualify",
+    "select", "interpolate",
+  ]);
+  for (let i = 0; i < toks.length; i++) {
+    if (!isWord(toks[i], "from") || inFunctionCall(i)) continue;
+    const frame = frameOf[i];
+    let arrayJoin = false;
+    for (let k = i + 1; k < toks.length; k++) {
+      const x = toks[k];
+      if (frame !== -1 && isPunct(x, ")") && match[k] === frame) break; // fin de la sous-requête
+      if (frameOf[k] !== frame) continue;
+      if (x.kind === "word") {
+        const w = x.text.toLowerCase();
+        if (FROM_END.has(w)) break;
+        if (w === "join") arrayJoin = isWord(toks[k - 1], "array");
+      }
+      if (isPunct(x, ",") && !arrayJoin) {
+        const r = readRef(k + 1);
+        if (typeof r === "string") return { ok: false, raison: r };
+      }
     }
   }
 

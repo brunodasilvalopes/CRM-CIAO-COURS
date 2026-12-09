@@ -211,3 +211,7 @@ Toutes les décisions ci-dessous sont **décidées par Claude en autonomie, à r
     sous-requête, alias et liste à virgules sont lus ; `LIMIT n BY` n'est pas un LIMIT principal ; avec UNION /
     INTERSECT / EXCEPT au niveau principal la requête est enveloppée (`SELECT * FROM (…) LIMIT 200`) ; FROM dans
     une fonction (EXTRACT, trim, SUBSTRING) et ARRAY JOIN ne sont plus pris pour des tables.
+- J4, correction 2 (décidé par Claude en autonomie, à revoir avec Bruno) : guardSql refuse tout caractère non ASCII
+    hors d'une chaîne (guillemets Unicode ‘…’ / “…”, espace insécable) plutôt que d'imiter le lexer ClickHouse ; toute
+    virgule du niveau FROM (entre FROM et WHERE/GROUP/ORDER/LIMIT… du même cadre) introduit une référence contrôlée,
+    y compris après ON, USING ou SAMPLE ; seule la liste d'un ARRAY JOIN y échappe.

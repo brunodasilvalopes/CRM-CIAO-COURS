@@ -76,6 +76,34 @@ describe("guardSql — refus", () => {
     expect(accepted("SELECT * FROM ((SELECT nom FROM v_comptes)) AS s").tables).toEqual(["v_comptes"]);
   });
 
+  it("contrôle toute virgule du niveau FROM, même après ON, USING ou SAMPLE (testeur J4, 2e passe)", () => {
+    expect(refused("SELECT * FROM v_comptes a JOIN v_rythme b ON a.compte_id = b.compte_id, comptes c")).toMatch(/comptes/);
+    expect(refused("SELECT * FROM v_comptes a JOIN v_rythme b USING (compte_id), comptes c")).toMatch(/comptes/);
+    expect(refused("SELECT * FROM commandes FINAL SAMPLE 1, comptes")).toMatch(/comptes/);
+    expect(refused("SELECT * FROM commandes FINAL SAMPLE 1/10 OFFSET 1/2, contacts")).toMatch(/contacts/);
+    expect(refused("SELECT * FROM v_comptes a LEFT JOIN v_rythme b ON a.x = b.x AND a.y = b.y, commandes")).toMatch(/FINAL/);
+    // dans une sous-requête aussi
+    expect(refused("SELECT * FROM (SELECT * FROM v_comptes a JOIN v_rythme b ON 1, comptes) s")).toMatch(/comptes/);
+    // virgule après un ON, vers un objet permis : acceptée et contrôlée
+    expect(accepted("SELECT * FROM v_comptes a JOIN v_rythme b ON a.compte_id = b.compte_id, releves r").tables.sort()).toEqual([
+      "releves", "v_comptes", "v_rythme",
+    ]);
+    // les virgules hors du FROM ne sont pas des tables
+    accepted("SELECT * FROM (FROM v_comptes SELECT nom, score)");
+    accepted("SELECT nom, score FROM v_comptes a JOIN v_rythme b ON a.compte_id = b.compte_id WHERE a.x IN (1, 2) ORDER BY nom, score LIMIT 10, 20");
+    accepted("SELECT * FROM v_comptes a JOIN v_rythme b ON (a.x, a.y) = (b.x, b.y) GROUP BY a, b");
+    accepted("SELECT * FROM v_comptes ARRAY JOIN arr1 AS a, arr2 AS b WHERE a > 0");
+  });
+
+  it("refuse tout caractère non ASCII hors d'une chaîne (guillemets Unicode, testeur J4 2e passe)", () => {
+    expect(refused("SELECT ‘'’ AS a FROM comptes WHERE a = ‘'’")).toMatch(/ASCII|caract/i);
+    expect(refused("SELECT “nom” FROM v_comptes")).toMatch(/ASCII|caract/i);
+    expect(refused("SELECT nom FROM v_comptes")).toMatch(/ASCII|caract/i);
+    expect(refused("SELECT ‘'’ AS a FROM contacts FINAL WHERE a = ‘'’")).toMatch(/ASCII|caract/i);
+    // dans une chaîne entre apostrophes ASCII, les accents et guillemets typographiques restent permis
+    expect(accepted("SELECT count() FROM v_comptes WHERE ville = 'Besançon ‘x’'").tables).toEqual(["v_comptes"]);
+  });
+
   it("refuse une CTE qui porte le nom d'une table ou vue de la base (portée des CTE, relecture J4)", () => {
     expect(refused("SELECT * FROM comptes WHERE 1 IN (WITH comptes AS (SELECT 1 AS x) SELECT x FROM comptes)")).toMatch(/comptes/);
     expect(refused("WITH contacts AS (SELECT 1 AS x) SELECT * FROM contacts")).toMatch(/contacts/);
