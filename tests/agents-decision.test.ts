@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TABLES, updateVersion } from "@/lib/db";
 import { decideAction } from "@/lib/agents/actions";
 import { cronAuthorized, cronOpsGet, decisionPost, leadsPost, oppositionGet, oppositionPost } from "@/lib/agents/http";
-import { ANALYSTE_SYSTEM, OPS_SYSTEM, REVENUE_SYSTEM } from "@/lib/agents/prompts";
+import { ANALYSTE_SYSTEM, OPS_SYSTEM, PROSPECTION_SYSTEM, REVENUE_SYSTEM } from "@/lib/agents/prompts";
 import { buildEmail, getSender, oppositionToken, verifyOppositionToken, type Email } from "@/lib/email";
 import { handleLead } from "@/lib/agents/revenue";
 import { clearParamsCache } from "@/lib/params";
@@ -294,5 +294,6 @@ describe("prompts", () => {
     expect(blocks[0]).toBe(REVENUE_SYSTEM);
     expect(blocks[1]).toBe(OPS_SYSTEM);
     expect(blocks[2]).toBe(ANALYSTE_SYSTEM);
+    expect(blocks[3]).toBe(PROSPECTION_SYSTEM);
   });
 });

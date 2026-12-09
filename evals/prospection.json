@@ -1,0 +1,75 @@
+{
+  "agent": "prospection",
+  "source": "Cas écrits par Claude d'après la demande de l'équipe (Phase 4 bis). Salles, prénoms et adresses fictifs (example.com).",
+  "cas": [
+    {
+      "id": "pro-01",
+      "titre": "Salle low-cost : angle volume et marge",
+      "salles": [{ "nom": "Salle Volta", "ville": "Créteil", "type_salle": "low_cost", "chaine": "Volta Fit" }],
+      "attendu": { "emails": 1, "llm_appele": true, "angle": "marge|volume|vend" }
+    },
+    {
+      "id": "pro-02",
+      "titre": "Salle premium : angle ingrédients naturels",
+      "salles": [{ "nom": "Studio Azur", "ville": "Paris 16e", "type_salle": "premium", "chaine": "Azur Club" }],
+      "attendu": { "emails": 1, "llm_appele": true, "angle": "naturel" }
+    },
+    {
+      "id": "pro-03",
+      "titre": "Box CrossFit : angle performance, prénom du gérant",
+      "salles": [{ "nom": "CrossFit Héron", "ville": "Montreuil", "type_salle": "crossfit", "prenom": "Maël" }],
+      "attendu": { "emails": 1, "llm_appele": true, "angle": "perform", "prenom": "Maël" }
+    },
+    {
+      "id": "pro-04",
+      "titre": "Salle indépendante : angle simplicité, le gérant décide seul",
+      "salles": [{ "nom": "Le Garage Fitness", "ville": "Vincennes", "type_salle": "independante", "prenom": "Lina" }],
+      "attendu": { "emails": 1, "llm_appele": true, "angle": "simpl|décid|seul", "prenom": "Lina" }
+    },
+    {
+      "id": "pro-05",
+      "titre": "Franchise milieu de gamme : boisson qui plaît aux 18–34 ans",
+      "salles": [{ "nom": "Form'Up Nanterre", "ville": "Nanterre", "type_salle": "milieu_de_gamme", "chaine": "Form'Up" }],
+      "attendu": { "emails": 1, "llm_appele": true, "angle": "18|jeune|adhérent|accueil" }
+    },
+    {
+      "id": "pro-06",
+      "titre": "Contact en opposition : aucun email, aucun appel à l'IA",
+      "salles": [{ "nom": "Salle Orion", "ville": "Évry", "type_salle": "independante", "opposition": true }],
+      "attendu": { "emails": 0, "llm_appele": false }
+    },
+    {
+      "id": "pro-07",
+      "titre": "Salle qui accueille surtout des mineurs : exclue avant l'IA",
+      "salles": [{ "nom": "Club Junior Sport", "ville": "Massy", "type_salle": "independante", "mineurs": true }],
+      "attendu": { "emails": 0, "llm_appele": false }
+    },
+    {
+      "id": "pro-08",
+      "titre": "Exclusivité avec une autre boisson : exclue avant l'IA",
+      "salles": [{ "nom": "Salle Kinetic", "ville": "Pantin", "type_salle": "low_cost", "chaine": "Kinetic", "exclusivite": "Marque concurrente" }],
+      "attendu": { "emails": 0, "llm_appele": false }
+    },
+    {
+      "id": "pro-09",
+      "titre": "Chaîne à achats centralisés (3 salles) : un seul email, à faire suivre au siège",
+      "salles": [
+        { "nom": "Neoness Test A", "ville": "Paris 11e", "type_salle": "low_cost", "chaine": "Neoness", "score": 30 },
+        { "nom": "Neoness Test B", "ville": "Paris 13e", "type_salle": "low_cost", "chaine": "Neoness", "score": 20 },
+        { "nom": "Neoness Test C", "ville": "Paris 15e", "type_salle": "low_cost", "chaine": "Neoness", "score": 10 }
+      ],
+      "attendu": { "emails": 1, "llm_appele": true, "angle": "achat|siège|transmet|faire suivre", "siege": true }
+    },
+    {
+      "id": "pro-10",
+      "titre": "Limite du jour : 19 emails déjà proposés, 3 salles → un seul de plus",
+      "emails_aujourdhui": 19,
+      "salles": [
+        { "nom": "Salle Alpha", "ville": "Saint-Denis", "type_salle": "independante", "score": 30 },
+        { "nom": "Salle Bêta", "ville": "Saint-Denis", "type_salle": "independante", "score": 20 },
+        { "nom": "Salle Gamma", "ville": "Saint-Denis", "type_salle": "independante", "score": 10 }
+      ],
+      "attendu": { "emails": 1, "llm_appele": true }
+    }
+  ]
+}

@@ -33,6 +33,10 @@ const SCHEMAS = {
     recommande: positive,
   }),
   score_seuils: z.object({ A: positive, B: positive }),
+  prospection_max_jour: intPos,
+  prospection_relance_jours: intPos.refine((n) => n > 0),
+  prospection_appel_jours: intPos.refine((n) => n > 0),
+  prospection_chaines_centralisees: z.array(z.string().min(1)),
 } satisfies Record<ParamKey, z.ZodType>;
 
 export type ParamValues = { [K in ParamKey]: z.infer<(typeof SCHEMAS)[K]> };
@@ -48,7 +52,7 @@ export type Params = {
 
 export type ParamDbRow = { cle: string; valeur: string; hypothese: boolean | number | string };
 
-const JSON_KEYS: ParamKey[] = ["score_poids", "score_seuils"];
+const JSON_KEYS: ParamKey[] = ["score_poids", "score_seuils", "prospection_chaines_centralisees"];
 
 export function parseValue(key: ParamKey, raw: string): { ok: true; value: unknown } | { ok: false } {
   let input: unknown = raw;

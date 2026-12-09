@@ -350,8 +350,8 @@ const SCHEMA: SchemaObject[] = [
     nom: "agent_actions",
     description: "Actions et runs des agents (état courant). Coûts IA en USD.",
     colonnes: [
-      c("id"), c("agent", "revenue | ops | analyste"), c("trace_id"), c("compte_id"), c("lead_id"),
-      c("type", "email_reponse | email_relance | appel_suivi | alerte | reponse_analyste"),
+      c("id"), c("agent", "revenue | ops | analyste | prospection"), c("trace_id"), c("compte_id"), c("lead_id"),
+      c("type", "email_reponse | email_relance | appel_suivi | alerte | reponse_analyste | email_prospection | relance_prospection | appel_prospection"),
       c("statut", "proposee | validee | rejetee | envoyee | erreur"), c("created_at"), c("decided_at"), c("modele"),
       c("tokens_in"), c("tokens_out"), c("cout_usd"),
     ],

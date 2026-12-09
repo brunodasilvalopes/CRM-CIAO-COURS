@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { insertVersion, updateVersion, type DbClient, type Row } from "../db";
+import { insertEvent, insertVersion, updateVersion, type DbClient, type Row } from "../db";
 import { DB_MISSING, type WriteResult } from "../data/comptes";
 import { mapCommande, mapCompte, mapContact, scoreInput, str, type CompteRow, type ContactRow } from "../data/rows";
 import { CONTACT_ROLES, POINTS_DE_VENTE, SEGMENTS } from "../domain";
@@ -124,6 +124,16 @@ export function buildRevenuePrompt(input: LeadInput, compte: CompteRow | null): 
     .join("\n");
 }
 
+/**
+ * Réponse « STOP » (désinscription) : premier mot STOP, ou demande explicite de ne plus être contacté, dans un
+ * message court. Détectée en code, AVANT tout appel à l'IA.
+ */
+export function isStopMessage(message: string): boolean {
+  const t = normalizeText(message.split(/\r?\n/).find((l) => l.trim()) ?? "");
+  if (message.trim().length > 300) return false;
+  return /^stop\b/.test(t) || /\b(desinscri|ne plus (me |nous )?(contacter|ecrire|recevoir))/.test(normalizeText(message));
+}
+
 const pick = <T extends Record<string, string>>(o: T, v: string | null | undefined): (keyof T & string) | null =>
   v && v in o ? (v as keyof T & string) : null;
 
@@ -189,6 +199,22 @@ export async function handleLead(raw: unknown, client: DbClient | null, deps: Re
       const c = (await run(client, "compte_courant", { id: String(hit.id) }))[0];
       if (c) compte = mapCompte(c);
     }
+  }
+
+  // Réponse STOP : tous les contacts de cette adresse passent en opposition, sans appel à l'IA.
+  if (isStopMessage(input.message)) {
+    for (const { row, c } of byEmail) {
+      if (!c.opposition) await updateVersion(client, "contacts", c.id, { opposition: true, opposition_at: now, opposition_canal: "email_stop" });
+      await insertEvent(client, "activites", [
+        { id: randomUUID(), compte_id: str(row.compte_id), at: now, type: "note", resultat: "Réponse « STOP » reçue : contact mis en opposition, plus aucun email.", prochaine_action: null, prochaine_at: null, auteur: "agent:revenue" },
+      ]);
+    }
+    if (compte) await updateVersion(client, "leads_entrants", leadId, { compte_id: compte.id });
+    return done(
+      "oppose",
+      byEmail.length ? "Réponse STOP : contact mis en opposition, aucun appel à l'IA, aucun brouillon." : "STOP reçu d'une adresse inconnue : rien à faire, aucun appel à l'IA.",
+      { compte_id: compte?.id ?? null },
+    );
   }
 
   // Opposition et exclusion : vérifiées en code AVANT le LLM.

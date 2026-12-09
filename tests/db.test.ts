@@ -29,9 +29,9 @@ function businessRow(table: TableName, overrides: Record<string, unknown> = {}):
 }
 
 describe("DDL parsé depuis schema.sql", () => {
-  it("trouve les 8 tables", () => {
+  it("trouve les 9 tables", () => {
     expect(Object.keys(ddl).sort()).toEqual(
-      ["activites", "agent_actions", "commandes", "comptes", "contacts", "leads_entrants", "parametres", "releves"].sort(),
+      ["activites", "agent_actions", "commandes", "comptes", "contacts", "leads_entrants", "parametres", "releves", "salles"].sort(),
     );
   });
 

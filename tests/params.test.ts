@@ -17,8 +17,8 @@ describe("PARAM_DEFAULTS = INSERT de schema.sql", () => {
     for (const [cle, v] of last) expect(PARAM_DEFAULTS[cle as keyof typeof PARAM_DEFAULTS], cle).toEqual(v);
   });
 
-  it("parseParametresInsert lit les 12 lignes", () => {
-    expect(parseParametresInsert(schema)).toHaveLength(12);
+  it("parseParametresInsert lit les 16 lignes", () => {
+    expect(parseParametresInsert(schema)).toHaveLength(16);
   });
 });
 

@@ -15,6 +15,8 @@
     "db:migrate": "tsx db/migrate.ts",
     "db:seed": "tsx scripts/seed-demo.ts",
     "db:import": "tsx scripts/import-leads.ts",
+    "db:import-salles": "tsx scripts/import-salles.ts",
+    "prospection": "tsx scripts/prospection.ts",
     "db:check": "tsx scripts/db-check.ts",
     "user:add": "tsx scripts/user-add.ts"
   },

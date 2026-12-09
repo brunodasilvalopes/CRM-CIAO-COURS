@@ -49,6 +49,12 @@ curl -s localhost:3123/api/health
 **Vérification** : dans `/leads`, coller un email reçu dont l'expéditeur est **votre propre adresse**, valider la
 réponse dans `/aujourdhui` → l'email arrive (statut `envoyee`), avec le lien d'opposition. Sans clé : « envoi simulé ».
 
+**Prospection** : `PROSPECTION_TEST_MODE=true` (défaut) et `PROSPECTION_TEST_EMAIL=<votre adresse Resend>` : tout
+email de prospection validé part vers cette boîte, avec `[TEST]` dans l'objet. Ne passer `PROSPECTION_TEST_MODE`
+à `false` qu'après l'accord de Ciao et du prof.
+**Vérification** : `pnpm db:import-salles data/salles.csv`, `pnpm prospection`, valider une carte « Prospection » dans
+`/aujourdhui` → l'email `[TEST] …` arrive dans la boîte de test, la salle passe en « Contacté ».
+
 ## 5. Comptes de l'équipe et secrets (≈ 5 min)
 ```bash
 openssl rand -base64 32                     # → AUTH_SECRET

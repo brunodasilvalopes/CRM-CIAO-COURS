@@ -22,7 +22,15 @@ export type ActionView = {
   trace_id: string;
 };
 
-const URGENCE: Record<string, number> = { email_reponse: 0, email_relance: 1, appel_suivi: 2, alerte: 3 };
+const URGENCE: Record<string, number> = {
+  email_reponse: 0,
+  email_relance: 1,
+  appel_suivi: 2,
+  appel_prospection: 3,
+  relance_prospection: 4,
+  email_prospection: 5,
+  alerte: 6,
+};
 
 export function toActionView(r: Row): ActionView {
   const p = parsePayload(r.payload);
@@ -43,7 +51,7 @@ export function toActionView(r: Row): ActionView {
   };
 }
 
-/** Urgence : réponses aux leads, puis relances, appels de suivi, alertes ; à urgence égale, la plus ancienne d'abord. */
+/** Urgence : réponses aux leads, puis relances, appels de suivi, prospection (appel, relance, premier email), alertes ; à urgence égale, la plus ancienne d'abord. */
 export function sortActions(xs: ActionView[]): ActionView[] {
   return [...xs].sort(
     (a, b) => (URGENCE[a.type] ?? 9) - (URGENCE[b.type] ?? 9) || (a.created_at?.getTime() ?? 0) - (b.created_at?.getTime() ?? 0),

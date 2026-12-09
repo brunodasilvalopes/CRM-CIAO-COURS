@@ -44,8 +44,13 @@ CREATE TABLE IF NOT EXISTS ciao_pro.comptes_versions
     version           bigint NOT NULL,
     is_deleted        smallint NOT NULL DEFAULT 0,
     PRIMARY KEY (id, version),
-    CONSTRAINT statut_valide CHECK (statut IN ('nouveau', 'qualifie', 'offre_envoyee', 'premiere_commande', 'recommande', 'a_risque', 'perdu'))
+    CONSTRAINT statut_valide CHECK (statut IN ('nouveau', 'contacte', 'qualifie', 'offre_envoyee', 'premiere_commande', 'recommande', 'a_risque', 'perdu'))
 );
+
+-- Statut `contacte` (agent prospection) : la contrainte est reposée pour les bases créées avant son ajout.
+ALTER TABLE ciao_pro.comptes_versions DROP CONSTRAINT IF EXISTS statut_valide;
+ALTER TABLE ciao_pro.comptes_versions ADD CONSTRAINT statut_valide
+    CHECK (statut IN ('nouveau', 'contacte', 'qualifie', 'offre_envoyee', 'premiere_commande', 'recommande', 'a_risque', 'perdu'));
 
 CREATE TABLE IF NOT EXISTS ciao_pro.contacts_versions
 (
@@ -59,7 +64,7 @@ CREATE TABLE IF NOT EXISTS ciao_pro.contacts_versions
     principal        boolean NOT NULL DEFAULT false,
     opposition       boolean NOT NULL DEFAULT false,  -- opposé à la prospection
     opposition_at    timestamptz,
-    opposition_canal text,              -- lien_email | telephone | formulaire | oral
+    opposition_canal text,              -- lien_email | telephone | formulaire | oral | email_stop | registre
     created_at       timestamptz,
     version          bigint NOT NULL,
     is_deleted       smallint NOT NULL DEFAULT 0,
@@ -101,11 +106,11 @@ CREATE TABLE IF NOT EXISTS ciao_pro.commandes_versions
 CREATE TABLE IF NOT EXISTS ciao_pro.agent_actions_versions
 (
     id          uuid NOT NULL,
-    agent       text NOT NULL,          -- revenue | ops | analyste
+    agent       text NOT NULL,          -- revenue | ops | analyste | prospection
     trace_id    text,                   -- identifiant de l'appel LLM (généré par l'app)
     compte_id   uuid,
     lead_id     uuid,
-    type        text NOT NULL,          -- email_reponse | email_relance | appel_suivi | alerte | reponse_analyste
+    type        text NOT NULL,          -- email_reponse | email_relance | appel_suivi | alerte | reponse_analyste | email_prospection | relance_prospection | appel_prospection
     payload     text,                   -- JSON : brouillon, champs extraits, quantité, raisons
     statut      text NOT NULL,          -- proposee | validee | rejetee | envoyee | erreur
     decide_par  text,
@@ -118,6 +123,31 @@ CREATE TABLE IF NOT EXISTS ciao_pro.agent_actions_versions
     version     bigint NOT NULL,
     is_deleted  smallint NOT NULL DEFAULT 0,
     PRIMARY KEY (id, version)
+);
+
+-- Fiche « salle » importée par scripts/import-salles.ts (agent prospection) : une ligne par compte prospecté,
+-- avec la source de chaque information (colonne sources, JSON { champ: source }).
+CREATE TABLE IF NOT EXISTS ciao_pro.salles_versions
+(
+    compte_id        uuid NOT NULL,
+    ref              text NOT NULL,     -- identifiant de la salle dans le fichier source (ex. S523)
+    chaine           text,              -- enseigne, NULL si indépendante
+    type_salle       text,              -- low_cost | milieu_de_gamme | premium | crossfit | independante
+    decideur         text,              -- siege (achats centralisés) | gerant
+    adresse          text,
+    telephone        text,
+    email            text,              -- email propre de la salle (lu sur son site, jamais deviné)
+    site_web         text,
+    dirigeant        text,              -- tel qu'au registre (ex. « NOM (Gérant) »)
+    entreprise       text,
+    siren            text,
+    id_data_es       text,              -- numéro d'installation Data ES
+    surface_m2       integer,
+    sources          text,              -- JSON { champ: source }
+    collecte_at      date,
+    version          bigint NOT NULL,
+    is_deleted       smallint NOT NULL DEFAULT 0,
+    PRIMARY KEY (compte_id, version)
 );
 
 CREATE TABLE IF NOT EXISTS ciao_pro.parametres_versions
@@ -177,7 +207,11 @@ INSERT INTO ciao_pro.parametres_versions (cle, valeur, hypothese, modifie_par, u
     ('budget_ia_jour_usd',        '2.00', false, 'seed', now(), 1),
     ('budget_ia_run_usd',         '0.10', false, 'seed', now(), 1),
     ('score_poids', '{"point_de_vente":20,"public_18_34":15,"sans_exclusivite":10,"plus_300":10,"segment_prioritaire":5,"deja_achete":15,"nous_a_ecrit":10,"recent_7j":10,"recommande":5}', true, 'seed', now(), 1),
-    ('score_seuils', '{"A":70,"B":40}', true, 'seed', now(), 1)
+    ('score_seuils', '{"A":70,"B":40}', true, 'seed', now(), 1),
+    ('prospection_max_jour',      '20',   false, 'seed', now(), 1),
+    ('prospection_relance_jours', '5',    false, 'seed', now(), 1),
+    ('prospection_appel_jours',   '12',   false, 'seed', now(), 1),
+    ('prospection_chaines_centralisees', '["Basic-Fit","Neoness","CMG Sports Club"]', true, 'seed', now(), 1)
 ON CONFLICT (cle, version) DO NOTHING;
 
 -- ---------------------------------------------------------------------
@@ -202,6 +236,10 @@ WHERE is_deleted = 0;
 
 CREATE OR REPLACE VIEW ciao_pro.agent_actions AS
 SELECT * FROM (SELECT DISTINCT ON (id) * FROM ciao_pro.agent_actions_versions ORDER BY id, version DESC) AS t
+WHERE is_deleted = 0;
+
+CREATE OR REPLACE VIEW ciao_pro.salles AS
+SELECT * FROM (SELECT DISTINCT ON (compte_id) * FROM ciao_pro.salles_versions ORDER BY compte_id, version DESC) AS t
 WHERE is_deleted = 0;
 
 CREATE OR REPLACE VIEW ciao_pro.parametres AS
