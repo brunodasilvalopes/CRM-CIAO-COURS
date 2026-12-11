@@ -21,10 +21,15 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { users, error } = loadUsers();
   const target = safeInternalPath(Array.isArray(from) ? from[0] : from);
   return (
-    <main className="flex flex-1 items-center justify-center p-4">
+    <main className="dark flex flex-1 flex-col items-center justify-center gap-8 bg-black p-4 text-white">
+      <div className="flex flex-col items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG statique */}
+        <img src="/brand/ciao-energy-blanc.svg" alt="Ciao Energy" width={180} height={65} className="h-16 w-auto" />
+        <span className="rounded-sm bg-brand px-2 py-1 font-heading text-sm leading-none font-black text-black uppercase italic">Ciao Pro</span>
+      </div>
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>Choisir un profil</CardTitle>
+          <CardTitle className="font-heading text-xl font-black uppercase italic">Choisir un profil</CardTitle>
           <CardDescription>Ciao Pro — le CRM du canal pro de Ciao Energy</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">

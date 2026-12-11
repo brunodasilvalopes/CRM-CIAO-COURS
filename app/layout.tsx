@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Geist, Libre_Franklin } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+/** Substitut libre de la Franklin Gothic ATF noir italique des titres de ciaoenergy.com. */
+const display = Libre_Franklin({ subsets: ["latin"], weight: ["800", "900"], style: ["italic"], variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Ciao Pro",
@@ -16,7 +18,7 @@ const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");var d=
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning : la classe `dark` est posée par le script avant l'hydratation.
-    <html lang="fr" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="fr" className={`${geist.variable} ${display.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col bg-background font-sans text-foreground">
         <Script id="theme" strategy="beforeInteractive">
           {THEME_SCRIPT}

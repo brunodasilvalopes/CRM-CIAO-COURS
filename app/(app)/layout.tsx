@@ -20,10 +20,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
-      <aside className="flex flex-col gap-4 border-b bg-sidebar p-3 md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0 md:p-4">
-        <div className="flex items-center gap-2 px-2">
-          <span className="grid size-7 place-items-center rounded-lg bg-accent-foreground text-xs font-bold text-white">C</span>
-          <span className="font-semibold tracking-tight">Ciao Pro</span>
+      <aside className="dark flex flex-col gap-4 border-b bg-sidebar p-3 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0 md:p-4">
+        {/* Le menu reste noir dans les deux thèmes, comme ciaoenergy.com (classe `dark` locale). */}
+        <div className="flex items-end gap-2 px-2 pt-1">
+          {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG statique */}
+          <img src="/brand/ciao-energy-blanc.svg" alt="Ciao Energy" width={88} height={32} className="h-8 w-auto" />
+          <span className="mb-0.5 rounded-sm bg-brand px-1.5 py-0.5 font-heading text-[11px] leading-none font-black text-black uppercase italic">Pro</span>
         </div>
         <NavRole items={items} />
         <div className="mt-auto hidden items-center gap-2 border-t px-2 pt-3 md:flex">
