@@ -20,6 +20,12 @@ const EXEMPLES = ["Combien de CA est à risque cette semaine ?", "Quel est le co
 
 const cell = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
+/** Affichage : un décimal est écrit à la française, 2 chiffres après la virgule au plus ; le CSV garde la valeur brute. */
+export function display(v: unknown): string {
+  const s = cell(v);
+  return /^-?\d+\.\d+$/.test(s) ? Number(s).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : s;
+}
+
 export function toCsv(t: Tableau): string {
   const esc = (s: string) => (/[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   return [t.colonnes, ...t.lignes.map((l) => l.map(cell))].map((row) => row.map((v) => esc(String(v))).join(";")).join("\r\n");
@@ -71,7 +77,7 @@ function Resultat({ d }: { d: Reponse }) {
                 <tr key={i} className="border-t">
                   {l.map((v, j) => (
                     <td key={j} className="px-2 py-1 tabular-nums">
-                      {cell(v)}
+                      {display(v)}
                     </td>
                   ))}
                 </tr>

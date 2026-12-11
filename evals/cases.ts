@@ -289,7 +289,7 @@ export async function runProspectionCase(c: ProspectionCase, llm: Llm, now: Date
     const p = parsePayload(act.payload);
     const corps = String(p.corps ?? "");
     const offre = offreProText(params);
-    const redige = corps.replace(SIGNATURE, "").replace(offreEnPhrase(offre), "").replace(offre, "");
+    const redige = corps.replace(SIGNATURE, "").replace(offreEnPhrase(offre), "").replace(offreEnPhrase(offre).slice(0, -1), "").replace(offre, "");
     if (/\{\{/.test(corps)) raisons.push("champ {{…}} resté dans le corps");
     if (!corps.includes(`${params.values.canettes_par_carton} canettes`)) raisons.push("offre pro du code absente");
     if (!corps.endsWith(SIGNATURE)) raisons.push("signature du code absente");

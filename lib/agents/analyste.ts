@@ -149,6 +149,7 @@ export async function askAnalyste(input: unknown, deps: AnalysteDeps): Promise<A
     return String(row.id);
   };
 
+  let sqlTried = false;
   for (let stepNo = 1; stepNo <= ANALYSTE_MAX_STEPS && !final; stepNo++) {
     const prompt = buildPrompt(question, history, stepNo);
     const estimate = estimateRequestCost(model, system, prompt, analysteStepSchema, ANALYSTE_MAX_OUTPUT_TOKENS);
@@ -193,6 +194,7 @@ export async function askAnalyste(input: unknown, deps: AnalysteDeps): Promise<A
     if (out.action === "describe_schema") {
       history.push(clip(`[${stepNo}] describe_schema →\n${JSON.stringify(describeSchema())}`));
     } else if (out.action === "run_readonly_sql") {
+      sqlTried = true;
       const sql = (out.sql ?? "").trim();
       const r = await runReadonlySql(deps.readonly, sql);
       if (r.ok) {
@@ -212,6 +214,9 @@ export async function askAnalyste(input: unknown, deps: AnalysteDeps): Promise<A
       const reponse = (out.reponse ?? "").trim();
       if (!reponse) {
         history.push(`[${stepNo}] repondre → erreur : la réponse est vide, écris-la.`);
+      } else if (!sqlTried && stepNo < ANALYSTE_MAX_STEPS) {
+        // Règle « aucun chiffre inventé » tenue en code : pas de réponse avant d'avoir interrogé la base.
+        history.push(`[${stepNo}] repondre → refusé : tu n'as exécuté aucune requête. Lance d'abord run_readonly_sql, puis réponds avec les chiffres obtenus.`);
       } else {
         final = { reponse, graphique: validGraphique(out.graphique, tableau), incomplet: false };
       }

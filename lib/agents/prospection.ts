@@ -179,6 +179,10 @@ export function checkProspectionMessage(out: ProspectionOutput, offre: string): 
   const filled = out.corps
     .trim()
     .replace(/(^|\n)[ \t]*\{\{OFFRE_PRO\}\}[ \t]*\.?[ \t]*(?=\n|$)/g, (_, debut: string) => `${debut}${enPhrase}`)
+    // En fin de ligne, l'offre termine la phrase : point final.
+    .replace(/\{\{OFFRE_PRO\}\}(?=[ \t]*(?:\n|$))/g, "{{OFFRE_PRO}}.")
+    // Après une fin de phrase, l'offre commence une phrase : majuscule.
+    .replace(/([.!?…][ \t]+)\{\{OFFRE_PRO\}\}/g, (_, fin: string) => `${fin}${offre.charAt(0).toUpperCase()}${offre.slice(1)}`)
     .replaceAll("{{OFFRE_PRO}}", offre);
   const corps = `${filled}\n\n${SIGNATURE}`;
   if (/\{\{[^}]*\}\}/.test(`${out.objet}\n${corps}`)) motifs.push("champ {{…}} inconnu");

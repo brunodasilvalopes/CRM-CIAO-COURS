@@ -8,6 +8,7 @@ import {
   ANGLES,
   buildProspectionPrompt,
   checkProspectionMessage,
+  offreEnPhrase,
   planFollowUps,
   relanceText,
   runProspection,
@@ -179,6 +180,10 @@ describe("rédaction (contrôle du code)", () => {
   it("offre seule sur sa ligne : majuscule et point final ; dans une phrase : telle quelle", () => {
     const seule = checkProspectionMessage({ objet: "O", corps: "Bonjour, un test gratuit pour vous.\n\n{{OFFRE_PRO}}\n\nÀ bientôt ?" }, offre);
     expect(seule.ok && seule.corps).toContain("\nNotre offre pro : 1 € HT la canette.\n");
+    const apresPoint = checkProspectionMessage({ objet: "O", corps: "Bonjour, un test gratuit pour vous. {{OFFRE_PRO}}, livrée chez vous ?" }, offre);
+    expect(apresPoint.ok && apresPoint.corps).toContain(`pour vous. ${offre.charAt(0).toUpperCase()}${offre.slice(1)},`);
+    const finDeLigne = checkProspectionMessage({ objet: "O", corps: "Bonjour, un test gratuit pour vous. {{OFFRE_PRO}}\n\nÀ bientôt ?" }, offre);
+    expect(finDeLigne.ok && finDeLigne.corps).toContain(`pour vous. ${offreEnPhrase(offre)}\n`);
     const phrase = checkProspectionMessage({ objet: "O", corps: "Bonjour, voici {{OFFRE_PRO}}, pour vous." }, offre);
     expect(phrase.ok && phrase.corps).toContain("voici notre offre pro : 1 € HT la canette, pour vous.");
   });

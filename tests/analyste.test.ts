@@ -166,9 +166,24 @@ describe("askAnalyste — boucle d'outils", () => {
   });
 
   it("réponse vide du modèle : renvoyée comme erreur au modèle, pas affichée", async () => {
-    const f = script([step({ action: "repondre", reponse: "  " }), step({ action: "repondre", reponse: "Réponse." })]);
+    const f = script([
+      step({ action: "run_readonly_sql", sql: "SELECT nom FROM v_comptes" }),
+      step({ action: "repondre", reponse: "  " }),
+      step({ action: "repondre", reponse: "Réponse." }),
+    ]);
     const r = await askAnalyste({ question: "Q ?" }, { client: new MemoryClient(), readonly: new FakeClient(), llm: f.llm, now: () => NOW });
-    expect(r).toMatchObject({ ok: true, reponse: "Réponse.", etapes: 2 });
+    expect(r).toMatchObject({ ok: true, reponse: "Réponse.", etapes: 3 });
+  });
+
+  it("réponse avant toute requête : refusée en code, le modèle doit d'abord interroger la base", async () => {
+    const f = script([
+      step({ action: "repondre", reponse: "Je peux maintenant vous donner le montant." }),
+      step({ action: "run_readonly_sql", sql: "SELECT nom FROM v_comptes" }),
+      step({ action: "repondre", reponse: "Aucun compte à risque." }),
+    ]);
+    const r = await askAnalyste({ question: "Q ?" }, { client: new MemoryClient(), readonly: new FakeClient(), llm: f.llm, now: () => NOW });
+    expect(r).toMatchObject({ ok: true, reponse: "Aucun compte à risque.", etapes: 3 });
+    expect(f.calls[1].prompt).toContain("refusé : tu n'as exécuté aucune requête");
   });
 
   it("échec de l'appel LLM : statut erreur avec coût et trace, 502 sans exception", async () => {
