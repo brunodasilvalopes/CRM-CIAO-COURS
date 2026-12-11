@@ -28,6 +28,16 @@ const actions = (c: MemoryClient) => c.current("agent_actions");
 beforeEach(() => clearParamsCache());
 
 describe("agent revenue — séquence code → LLM → code", () => {
+  it("exclusivité niée (« aucun contrat d'exclusivité ») même signalée par l'IA : pas d'exclusion, la réponse est proposée", async () => {
+    const c = new MemoryClient();
+    const base = revenueAnswer();
+    const { llm } = fakeLlm({ ...base, exclusion_detectee: "exclusivite", champs_extraits: { ...base.champs_extraits, exclusivite: "aucun contrat d'exclusivité" } });
+    const r = await handleLead(LEAD_CROSSFIT, c, deps(llm));
+    expect(r).toMatchObject({ ok: true, outcome: "proposee" });
+    expect(actions(c)[0]).toMatchObject({ type: "email_reponse", statut: "proposee" });
+    expect(c.current("comptes")[0]).toMatchObject({ exclusivite: null, exclusion: null });
+  });
+
   it("lead CrossFit : 1 appel, compte + contact créés, action email_reponse en `proposee`, offre insérée par le code", async () => {
     const c = new MemoryClient();
     const { llm, calls } = fakeLlm(revenueAnswer());

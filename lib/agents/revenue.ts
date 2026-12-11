@@ -11,7 +11,8 @@ import { mapCommande, mapCompte, mapContact, scoreInput, str, type CompteRow, ty
 import { CONTACT_ROLES, POINTS_DE_VENTE, SEGMENTS } from "../domain";
 import { getParams, type Params } from "../params";
 import { run } from "../queries";
-import { detectExclusion } from "../rules/exclusions";
+import { detectExclusion, normalizeExclusivite } from "../rules/exclusions";
+import { detectPublic1834, normalizePointDeVente, normalizeSegment } from "../rules/extraction";
 import { isDisposableEmail, isValidEmail, normalizeText } from "../rules/quality";
 import { computeScore } from "../rules/score";
 import { loadUsers } from "../users";
@@ -97,6 +98,18 @@ export function lienAppelText(env: Env = process.env): string {
 export function fillPlaceholders(text: string, offre: string, lien: string): string | null {
   const out = text.replaceAll("{{OFFRE_PRO}}", offre).replaceAll("{{LIEN_APPEL}}", lien);
   return /\{\{[^}]*\}\}/.test(out) ? null : out;
+}
+
+/**
+ * L'offre pro est garantie par le code : si l'IA a oublié {{OFFRE_PRO}} dans la réponse à un professionnel,
+ * le code l'insère après le premier paragraphe (après la salutation et le remerciement).
+ */
+export function ensureOffre(corps: string): { corps: string; ajoutee: boolean } {
+  if (corps.includes("{{OFFRE_PRO}}")) return { corps, ajoutee: false };
+  const paras = corps.trim().split(/\n{2,}/);
+  const at = Math.min(2, Math.max(paras.length - 1, 1));
+  paras.splice(at, 0, "Voici {{OFFRE_PRO}}.");
+  return { corps: paras.join("\n\n"), ajoutee: true };
 }
 
 /** Commercial suivant : celui qui a le moins de leads attribués (égalité : ordre alphabétique). */
@@ -339,9 +352,13 @@ async function afterLlm(x: AfterCtx): Promise<RevenueResult> {
   // Le signal d'exclusion l'emporte sur un champ contradictoire (ex. mineurs = false avec exclusion « mineurs ») :
   // en cas de doute, on exclut (aucun brouillon commercial).
   const mineurs = out.exclusion_detectee === "mineurs" ? true : ce.mineurs;
-  const exclusivite = ce.exclusivite?.trim() || (out.exclusion_detectee === "exclusivite" ? "non précisée" : null);
-  const segment = pick(SEGMENTS, ce.segment) ?? (out.categorie === "distributeur_auto" ? "distributeur_auto" : null);
-  const pdv = pick(POINTS_DE_VENTE, ce.point_de_vente);
+  // Une exclusivité niée (« aucun contrat d'exclusivité ») n'exclut pas : le code tranche, pas le drapeau de l'IA.
+  const exclusiviteNiee = !!ce.exclusivite?.trim() && normalizeExclusivite(ce.exclusivite) === null;
+  const exclusivite = normalizeExclusivite(ce.exclusivite) ?? (out.exclusion_detectee === "exclusivite" && !exclusiviteNiee ? "non précisée" : null);
+  // Valeurs écrites en clair par l'IA (« CrossFit », « frigo à l'accueil ») ramenées aux valeurs du score, en code.
+  const segment = pick(SEGMENTS, ce.segment) ?? normalizeSegment(ce.segment) ?? (out.categorie === "distributeur_auto" ? "distributeur_auto" : null);
+  const pdv = pick(POINTS_DE_VENTE, ce.point_de_vente) ?? normalizePointDeVente(ce.point_de_vente);
+  const public1834 = detectPublic1834(input.message);
   const adherents = ce.adherents_estimes !== null && Number.isFinite(ce.adherents_estimes) && ce.adherents_estimes >= 0 ? Math.round(ce.adherents_estimes) : null;
   const contactPrenom = ce.contact_prenom?.trim() || input.nom?.split(/\s+/)[0] || "";
   const contactRole = pick(CONTACT_ROLES, ce.contact_role) ?? "autre";
@@ -363,7 +380,7 @@ async function afterLlm(x: AfterCtx): Promise<RevenueResult> {
     code_postal: "",
     zone: "",
     adherents_estimes: adherents,
-    public_18_34: null,
+    public_18_34: public1834,
     mineurs,
     point_de_vente: pdv ?? "inconnu",
     exclusivite,
@@ -496,7 +513,8 @@ async function proposeReply(x: AfterCtx, r: ReplyCtx): Promise<RevenueResult> {
   }
   const viol = revenueViolations(`${out.brouillon_email.objet}\n${out.brouillon_email.corps}`);
   const offre = offreProText(params);
-  const corps = fillPlaceholders(out.brouillon_email.corps, offre, lienAppelText(env));
+  const avecOffre = ensureOffre(out.brouillon_email.corps);
+  const corps = fillPlaceholders(avecOffre.corps, offre, lienAppelText(env));
   const objet = fillPlaceholders(out.brouillon_email.objet, offre, lienAppelText(env));
   if (viol.length || corps === null || objet === null) {
     const raison = viol.length ? `Garde anti-prix : ${viol.join(", ")}. Le LLM ne doit écrire ni prix, ni remise, ni délai.` : "Brouillon avec un champ {{…}} inconnu.";
@@ -505,7 +523,7 @@ async function proposeReply(x: AfterCtx, r: ReplyCtx): Promise<RevenueResult> {
   }
 
   const ce = out.champs_extraits;
-  const offreIncluse = out.brouillon_email.corps.includes("{{OFFRE_PRO}}");
+  const offreIncluse = avecOffre.corps.includes("{{OFFRE_PRO}}");
   const hyp = params.hypothese;
   const proposes = r.champsProposes ? Object.entries(r.champsProposes) : [];
   const id = await createAction(client, {
@@ -521,7 +539,7 @@ async function proposeReply(x: AfterCtx, r: ReplyCtx): Promise<RevenueResult> {
           ? [`Compte existant : différences avec la fiche non appliquées (lead non authentifié), à reporter à la main si elles sont vraies : ${proposes.map(([k, v]) => `${k} = ${v}`).join(", ")}.`]
           : []),
         ...(r.contactACreer ? [`Expéditeur inconnu de la fiche : le contact ${r.contactACreer.email} sera créé seulement si vous validez.`] : []),
-        offreIncluse ? "Offre pro insérée par le code depuis les paramètres." : "Pas d'offre pro dans le brouillon.",
+        avecOffre.ajoutee ? "Offre pro ajoutée par le code (absente du brouillon de l'IA), depuis les paramètres." : offreIncluse ? "Offre pro insérée par le code depuis les paramètres." : "Pas d'offre pro dans le brouillon.",
       ],
       to: input.email,
       contact_id: r.contactId,
