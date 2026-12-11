@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { AccessDenied, DbMissing, EmptyState, fmtDateTime, selectClass } from "@/components/crm";
+import { AccessDenied, DbMissing, EmptyState, ScoreBadge, fmtDateTime, selectClass } from "@/components/crm";
 import { assignableUsers } from "@/lib/data/comptes";
-import { listLeads } from "@/lib/data/read";
+import { listLeadsScored } from "@/lib/data/read";
 import { LEAD_CATEGORIES, label } from "@/lib/domain";
+import { getParams } from "@/lib/params";
 import { pageContext } from "@/lib/page";
 import { assignLeadAction, pasteLeadAction } from "../actions";
 
@@ -28,13 +29,17 @@ export default async function LeadsPage() {
       </div>
     );
   }
-  const leads = await listLeads(ctx.client, ctx.now);
+  const [leads, params] = await Promise.all([listLeadsScored(ctx.client, ctx.now), getParams(ctx.client)]);
+  const { A, B } = params.values.score_seuils;
   const canAssign = ctx.can("leads:attribuer");
   const users = assignableUsers();
 
   return (
     <div className="flex flex-col gap-4">
-      <h1>Leads entrants</h1>
+      <div className="flex flex-col gap-1">
+        <h1>Leads entrants</h1>
+        <p className="text-sm text-muted-foreground">En haut : les leads qui attendent une réponse, du meilleur score au moins bon. Score = profil /60 + signaux /40, classe A ≥ {A} (appel cette semaine), B {B}–{A - 1} (email puis appel), C &lt; {B} ; poids et seuils réglables dans Paramètres.</p>
+      </div>
       {canAssign ? (
         <details className="rounded-xl p-4 ring-1 ring-foreground/10">
           <summary className="cursor-pointer text-sm font-medium">Coller un email reçu (l&apos;agent revenue propose une réponse dans Aujourd&apos;hui)</summary>
@@ -64,6 +69,7 @@ export default async function LeadsPage() {
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2">Reçu</th>
+                <th className="px-3 py-2">Score</th>
                 <th className="px-3 py-2">Expéditeur</th>
                 <th className="px-3 py-2">Catégorie</th>
                 <th className="px-3 py-2">Délai de réponse</th>
@@ -74,6 +80,9 @@ export default async function LeadsPage() {
               {leads.map((l) => (
                 <tr key={l.id} className="border-t align-top">
                   <td className="px-3 py-2 tabular-nums">{fmtDateTime(l.recu_at)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {l.rattache ? <ScoreBadge score={l.score} exclusion={l.exclusion} /> : <span className="text-xs text-muted-foreground">—</span>}
+                  </td>
                   <td className="max-w-xs px-3 py-2">
                     <div className="font-medium">{l.expediteur_nom ?? l.expediteur_email ?? "Inconnu"}</div>
                     <div className="line-clamp-2 text-xs text-muted-foreground">{l.contenu}</div>

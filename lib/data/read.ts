@@ -286,6 +286,33 @@ export async function listLeads(client: DbClient, now: Date): Promise<LeadItem[]
   return (await run(client, "leads_liste")).map((r) => mapLead(r, now));
 }
 
+/** Lead + score du compte rattaché (le score vit sur le compte : profil /60 + signaux /40). */
+export type LeadScored = LeadItem & { score: Score | null; exclusion: string | null; rattache: boolean };
+
+/**
+ * Priorité de la file des leads : d'abord ceux qui attendent une réponse (hors spam), puis le meilleur score
+ * (classe A avant B avant C, exclus et non rattachés en dernier), puis le plus ancien en attente.
+ */
+export function scoreLeads(leads: LeadItem[], comptes: CompteListItem[]): LeadScored[] {
+  const byId = new Map(comptes.map((c) => [c.id, c]));
+  const scored = leads.map((l) => {
+    const c = l.compte_id ? byId.get(l.compte_id) : undefined;
+    return { ...l, score: c?.score ?? null, exclusion: c?.exclusion_calculee ?? null, rattache: !!c };
+  });
+  const urgent = (l: LeadScored) => Number(l.en_attente && l.categorie !== "spam");
+  return scored.sort(
+    (a, b) =>
+      urgent(b) - urgent(a) ||
+      (b.score?.total ?? -1) - (a.score?.total ?? -1) ||
+      (a.en_attente ? (a.recu_at?.getTime() ?? 0) - (b.recu_at?.getTime() ?? 0) : (b.recu_at?.getTime() ?? 0) - (a.recu_at?.getTime() ?? 0)),
+  );
+}
+
+export async function listLeadsScored(client: DbClient, now: Date): Promise<LeadScored[]> {
+  const [leads, comptes] = await Promise.all([listLeads(client, now), listComptes(client, now)]);
+  return scoreLeads(leads, comptes);
+}
+
 export type ParamVersion = { cle: string; valeur: string; hypothese: boolean; modifie_par: string; updated_at: Date | null; version: number };
 
 export async function paramsHistory(client: DbClient): Promise<ParamVersion[]> {
