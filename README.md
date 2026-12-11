@@ -150,6 +150,15 @@ flowchart LR
 
 **Règle d'or : le code calcule (score, prix, quantité), l'IA rédige, un humain valide tout envoi.**
 
+La page **Agents IA** (`/agents`) met les quatre agents en vitrine, dans l'ordre du parcours client (trouver →
+signer → livrer et faire recommander → piloter). Chaque agent a sa carte, qui indique ce que fait le code, ce que
+fait l'IA et ce que valide l'humain, avec des chiffres lus dans la base : propositions, nombre à valider, taux de
+validation, coût IA.
+
+**Score des leads** : chaque lead entrant rattaché à un compte reçoit un score sur 100 (profil /60 + signaux /40),
+calculé en code. A, à partir de 70, veut dire « à appeler cette semaine ». B va de 40 à 69, C est sous 40. La page
+`/leads` montre ce score et met en tête les leads en attente, du meilleur score au moins bon.
+
 Les trois premiers agents réagissent ; **l'agent prospection est le seul qui écrit en premier**. Il part d'une base
 de 147 salles d'Île-de-France qui ont chacune leur propre email (On Air, Keepcool, Neoness, Magic Form,
 indépendantes et CrossFit), avec la source de chaque information.
@@ -337,8 +346,8 @@ Le seul agent qui écrit en premier. Séquence code → LLM → code, comme les 
   T4 250 comptes actifs), 2e commande (40 → 60 %), fuites de revenu (clients à risque, rupture avant livraison,
   relances dues, leads pros sans réponse > 24 h) avec le CA HT à risque, coût IA par compte signé (`lib/data/dashboard.ts`,
   fonctions pures testées).
-- **Agents** — `/agents` : 200 derniers runs (agent, action, statut, tokens, coût, latence quand elle est mesurée,
-  modèle).
+- **Agents** — `/agents` : vitrine des 4 agents (voir J5), puis journal des 200 derniers runs (agent, action,
+  statut, tokens, coût, latence quand elle est mesurée, modèle).
 - **Mode sombre** — bouton dans l'en-tête ; thème posé avant l'affichage (choix enregistré, sinon celui du système).
 - **Cron** — `vercel.json` : `/api/cron/ops` à `0 7 * * *` (UTC : 8 h à Paris en hiver, 9 h en été).
 - **Évaluations** — `pnpm eval analyste` rejoue `evals/analyste.json` (10 cas, dont « CA à risque cette semaine » et
@@ -347,3 +356,29 @@ Le seul agent qui écrit en premier. Séquence code → LLM → code, comme les 
   `e2e/smoke.spec.ts` (11 écrans déconnecté → `/login` ; connecté : 11 écrans, titre, 0 erreur console ; mode sombre ;
   analyste sans clé → message clair) ; `e2e/parcours.spec.ts` (parcours de la démo) est sauté sans `DATABASE_URL`
   et clé IA. Contre la prod : `E2E_BASE_URL=https://… E2E_EMAIL=… E2E_PASSWORD=… pnpm e2e`.
+
+## Identité Ciao Energy, vitrine des agents, score des leads (J5)
+- **Identité visuelle** — palette Ciao dans `app/globals.css` : rose `#ff659d`, bordeaux `#800035`, menu noir. Les
+  titres sont en Libre Franklin, extra-gras, italique, en capitales, et soulignés d'un trait rose ; le texte courant
+  est en Geist. Les logos sont dans `public/brand/`, et le mode sombre suit la même palette.
+- **Vitrine des agents** — `lib/agents/catalog.ts` décrit chaque agent : rôle, promesse, déclencheur, part du
+  code, de l'IA et de l'humain, métrique, couleurs. `lib/data/agents.ts` (`bilanAgents`, testé) calcule le bilan
+  réel de chaque agent à partir de `agent_actions`. Le badge `AgentBadge` signale l'agent qui a fait la
+  proposition, sur les cartes de `/aujourdhui` comme dans le journal.
+- **Score des leads** — `scoreLeads` (`lib/data/read.ts`, testé) donne à chaque lead le score et l'exclusion de son
+  compte. La file met d'abord les leads en attente, triés par meilleur score puis du plus ancien au plus récent ;
+  les leads traités viennent ensuite, du plus récent au plus ancien, et le spam en dernier.
+- **Agent revenue, fiabilisé en conditions réelles** — dans `lib/rules/extraction.ts`, le code ramène ce
+  qu'écrit l'IA aux valeurs du score : « CrossFit » devient `crossfit`, « frigo à l'accueil » devient `frigo`. Il
+  détecte aussi le public 18–34 ans à partir de l'âge cité dans le message (« 18-30 ans », « étudiants »). Sans
+  cette correspondance, un lead A était noté B.
+  Une exclusivité niée (« aucun contrat d'exclusivité ») n'exclut plus le compte : `normalizeExclusivite`, dans
+  `lib/rules/exclusions.ts`. Si l'IA oublie l'offre pro, le code l'ajoute ; s'il trouve un doublon du type
+  « notre offre notre offre pro », il le supprime. `pnpm eval revenue` avec le vrai modèle : 10/10, puis 9/10 au
+  dernier passage.
+- **Analyste** — le code refuse toute réponse donnée avant d'avoir exécuté au moins une requête SQL : aucun
+  chiffre ne peut venir d'ailleurs que de la base. Les décimaux du tableau s'affichent à la française ; le CSV
+  exporté garde les valeurs brutes.
+- **Vidéo de démo** — 1 min 40, sur des données 100 % fictives : 7 salles inventées et une base Postgres locale.
+  Elle montre les étapes trouver, signer (lead noté A 80), livrer, faire recommander, piloter et tracer. Elle est
+  intégrée au pitch (slide 7). La vidéo et le pitch restent hors du dépôt (`*.mp4` et `*.pptx` dans `.gitignore`).
