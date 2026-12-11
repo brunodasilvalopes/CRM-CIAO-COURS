@@ -218,6 +218,11 @@ export const QUERIES: NamedQuery[] = [
           LIMIT 200`,
     params: {},
   },
+  {
+    name: "agent_bilan",
+    sql: "SELECT agent, statut, cout_usd, created_at FROM ciao_pro.agent_actions",
+    params: {},
+  },
   // --- Agent prospection (une table par requête : rejouable sur la base en mémoire des évaluations) ---
   {
     name: "comptes_par_statut",

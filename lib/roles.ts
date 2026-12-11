@@ -19,7 +19,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/leads", label: "Leads", roles: ["commercial", "admin", "direction"] },
   { href: "/dashboard", label: "Tableau de bord", roles: ALL },
   { href: "/analyste", label: "Analyste", roles: ALL },
-  { href: "/agents", label: "Agents", roles: ["admin", "direction", "ops"] },
+  { href: "/agents", label: "Agents IA", roles: ALL },
   { href: "/parametres", label: "Paramètres", roles: ["admin", "direction"] },
 ];
 

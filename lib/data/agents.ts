@@ -57,3 +57,42 @@ export function statsByAgent(runs: AgentRun[]): AgentStats[] {
 export async function listRuns(client: DbClient): Promise<AgentRun[]> {
   return (await run(client, "agent_runs")).map(mapRun);
 }
+
+/** Bilan d'un agent sur toute la base : propositions, décisions humaines, coût, dernier passage. */
+export type AgentBilan = {
+  agent: string;
+  actions: number;
+  enAttente: number;
+  validees: number;
+  rejetees: number;
+  /** Part des propositions décidées que l'humain a validées (null si aucune décision). */
+  tauxValidation: number | null;
+  cout_usd: number;
+  dernier: Date | null;
+};
+
+export function bilanAgents(rows: Row[]): Map<string, AgentBilan> {
+  const m = new Map<string, AgentBilan>();
+  for (const r of rows) {
+    const agent = str(r.agent);
+    const b = m.get(agent) ?? { agent, actions: 0, enAttente: 0, validees: 0, rejetees: 0, tauxValidation: null, cout_usd: 0, dernier: null };
+    b.actions++;
+    const statut = str(r.statut);
+    if (statut === "proposee") b.enAttente++;
+    else if (statut === "validee" || statut === "envoyee") b.validees++;
+    else if (statut === "rejetee") b.rejetees++;
+    b.cout_usd += num(r.cout_usd);
+    const d = toDate(r.created_at);
+    if (d && (!b.dernier || d > b.dernier)) b.dernier = d;
+    m.set(agent, b);
+  }
+  for (const b of m.values()) {
+    const decidees = b.validees + b.rejetees;
+    b.tauxValidation = decidees ? b.validees / decidees : null;
+  }
+  return m;
+}
+
+export async function loadBilan(client: DbClient): Promise<Map<string, AgentBilan>> {
+  return bilanAgents(await run(client, "agent_bilan"));
+}

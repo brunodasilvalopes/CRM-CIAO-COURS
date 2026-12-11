@@ -6,6 +6,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
+import { AgentBadge } from "@/components/agent-badge";
 import { Button } from "@/components/ui/button";
 import type { ActionView } from "@/lib/data/aujourdhui";
 import { cn } from "@/lib/utils";
@@ -74,8 +75,9 @@ export function ActionCard({ action, canDecide }: { action: ActionView; canDecid
     >
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <span className="text-xs text-muted-foreground">
-            {TYPE_LABEL[action.type] ?? action.type} · agent {action.agent}
+          <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <AgentBadge agent={action.agent} />
+            {TYPE_LABEL[action.type] ?? action.type}
           </span>
           <h2 className="text-base font-medium text-foreground">{action.titre}</h2>
         </div>

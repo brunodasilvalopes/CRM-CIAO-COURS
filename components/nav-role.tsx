@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BarChart3, Bot, CalendarCheck, ClipboardList, Inbox, KanbanSquare, MessageSquareText, RefreshCw, Settings, Users,
+  BarChart3, CalendarCheck, ClipboardList, Inbox, KanbanSquare, MessageSquareText, RefreshCw, Settings, Sparkles, Users,
   type LucideIcon,
 } from "lucide-react";
 import type { NavItem } from "@/lib/roles";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 const ICONS: Record<string, LucideIcon> = {
   "/aujourdhui": CalendarCheck, "/pipeline": KanbanSquare, "/comptes": Users, "/relances": RefreshCw,
   "/releve": ClipboardList, "/leads": Inbox, "/dashboard": BarChart3, "/analyste": MessageSquareText,
-  "/agents": Bot, "/parametres": Settings,
+  "/agents": Sparkles, "/parametres": Settings,
 };
 
 /** Menu filtré par rôle (la liste est calculée côté serveur). */
