@@ -97,7 +97,7 @@ export function lienAppelText(env: Env = process.env): string {
 /** Remplace {{OFFRE_PRO}} et {{LIEN_APPEL}} ; null si un autre {{…}} reste (brouillon refusé). */
 export function fillPlaceholders(text: string, offre: string, lien: string): string | null {
   // « notre offre {{OFFRE_PRO}} » donnerait « notre offre notre offre pro : … » : l'offre du code porte déjà son intro.
-  const dedup = text.replace(/\b(?:notre|votre|l['’]|une?)\s*offre(?:\s+pro)?\s*:?\s*(\{\{OFFRE_PRO\}\})/gi, "$1");
+  const dedup = text.replace(/\b(?:notre|votre|l['’]|une?)\s*offre(?:\s+(?:ciao\s+)?pro)?\s*[:,]?\s*(\{\{OFFRE_PRO\}\})/gi, "$1");
   const out = dedup.replaceAll("{{OFFRE_PRO}}", offre).replaceAll("{{LIEN_APPEL}}", lien);
   return /\{\{[^}]*\}\}/.test(out) ? null : out;
 }

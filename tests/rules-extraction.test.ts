@@ -53,5 +53,6 @@ describe("offre pro sans doublon", () => {
   it("« notre offre {{OFFRE_PRO}} » → une seule fois « notre offre pro »", () => {
     expect(fillPlaceholders("Nous vous présentons notre offre {{OFFRE_PRO}}.", "notre offre pro : 1 € HT", "")).toBe("Nous vous présentons notre offre pro : 1 € HT.");
     expect(fillPlaceholders("Voici {{OFFRE_PRO}}.", "notre offre pro : 1 € HT", "")).toBe("Voici notre offre pro : 1 € HT.");
+    expect(fillPlaceholders("Je vous présente notre offre Ciao Pro : {{OFFRE_PRO}}.", "notre offre pro : 1 € HT", "")).toBe("Je vous présente notre offre pro : 1 € HT.");
   });
 });
